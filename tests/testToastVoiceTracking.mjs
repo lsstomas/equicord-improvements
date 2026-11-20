@@ -25,6 +25,7 @@ const stubs = {
     OptionType: {},
     ChannelType: { GUILD_VOICE: 2, GUILD_STAGE_VOICE: 13, DM: 1, GROUP_DM: 3 },
     UserNotificationSetting: { NO_MESSAGES: 2, ALL_MESSAGES: 0 },
+    Devs: {},
     EquicordDevs: {},
     makeRange: () => [],
     definePluginSettings(definitions) {
