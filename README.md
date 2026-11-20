@@ -2,7 +2,7 @@
 
 My custom plugins and settings for [Equicord](https://github.com/Equicord/Equicord), ready to drop into any Equicord source.
 
-The manual plugin bundle was originally built against Equicord 1.15.15.0, commit `00abcbeea`. Full Windows setup last passed on Equicord 1.15.18.0, commit `d7da0517`. The Windows setup downloads the current official `main` and checks compatibility before applying it.
+The manual plugin bundle was originally built against Equicord 1.15.15.0, commit `00abcbeea`. The full install last passed on Equicord 1.15.18.0, commit `d7da0517`. The install guide builds the current official `main` and checks compatibility before applying it.
 
 ## Plugins
 
@@ -23,35 +23,19 @@ The manual plugin bundle was originally built against Equicord 1.15.15.0, commit
 
 ## Install
 
-### Automatic Windows setup
+### With an AI agent
 
-Download [setup.ps1](https://raw.githubusercontent.com/lsstomas/equicord-improvements/main/setup.ps1) and run it with PowerShell, or use these commands in the folder where you want to download the script:
+Give your agent this:
 
-```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/lsstomas/equicord-improvements/main/setup.ps1 -OutFile setup.ps1
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-```
+> Follow AGENTS.md in https://github.com/lsstomas/equicord-improvements to install these plugins.
 
-Setup installs missing Node.js LTS and Git through Windows Package Manager, downloads the latest Equicord source, installs the pnpm version required by that source, applies this bundle, checks types, runs the seven regression suites, and builds the client. Windows may request administrator permission when installing prerequisites.
+[AGENTS.md](AGENTS.md) is the full guide, for installing and for updating to a newer Equicord. The agent builds the current official Equicord with this bundle, runs the type check and the seven regression suites, and changes Discord only if everything passes. Before injecting, it backs up Discord's loader and your Equicord settings, and it restores them if the injection doesn't confirm. Closing Discord ends any call, so the agent asks first. Your existing themes, plugin data and options are kept.
 
-It detects Discord Stable, Canary and PTB, including Equicord installed with the `.exe` and existing source builds. If several channels are installed, the automatic choice is Stable, then Canary, then PTB. Use `-Channel` to choose another one.
-
-Before applying the build, setup asks to close the selected Discord client. This disconnects an active call. It saves a local backup of the previous loader and Equicord settings, uses the official installer to inject the new build, verifies the loader, enables this bundle's plugins, and opens Discord. The existing Equicord data folder is reused, including themes, plugin data and personal settings. Existing plugin options are preserved. A failed injection restores the previous loader.
-
-Builds and backups stay in `%LOCALAPPDATA%\EquicordImprovements`. Keep the active build folder there, because Discord loads it directly. Equicord's automatic updater is disabled for this customized build; rerun setup to download and validate a newer version. If an upstream change breaks a check or build, setup stops before applying it to Discord. The Proton account and route are configured inside GoLiveBypass.
-
-```powershell
-.\setup.ps1 -DetectOnly
-.\setup.ps1 -Channel canary
-.\setup.ps1 -DiscordPath 'D:\Apps\Discord'
-.\setup.ps1 -PrepareOnly -InstallDirectory 'D:\EquicordImprovements'
-```
-
-`-DetectOnly` reports the existing installation. `-PrepareOnly` downloads, builds and validates the new version without changing Discord or its settings. `-NoLaunch` leaves Discord closed after installation. `-Yes` skips the final closure prompt for unattended installation.
+On Windows, builds and backups live in `%LOCALAPPDATA%\EquicordImprovements`. Discord loads the active build from there, so keep that folder. Equicord's updater stays off for this build; to update, ask the agent to run the guide again.
 
 ### Manual installation
 
-You need an [Equicord source install](https://github.com/Equicord/Equicord), Node.js, pnpm and Git.
+You need an [Equicord source install](https://github.com/Equicord/Equicord), Node.js 22.12 or newer, pnpm and Git.
 
 ```sh
 git clone https://github.com/lsstomas/equicord-improvements
@@ -65,11 +49,13 @@ pnpm build
 pnpm inject
 ```
 
-Restart Discord completely, and turn the plugins on in Equicord's settings. To also apply my plugin options, close Discord and add `--settings` to the install command.
+Quit Discord completely from the system tray, then turn the bundle on:
 
-To install with an AI agent, give it this:
+```sh
+node equicord-improvements/install.mjs --enable
+```
 
-> Follow AGENTS.md in https://github.com/lsstomas/equicord-improvements to install these plugins.
+`--enable` turns this bundle's plugins on and keeps every option you already set. `--settings` instead copies all my plugin options, for a fresh install that should match mine. Both write `settings.json`, which Discord overwrites when it exits, so run them with Discord closed. Open Discord again afterwards.
 
 ## GoLiveBypass
 
@@ -104,10 +90,8 @@ patches/    The change to LastOnlineTracker
 settings/   My plugin options, without personal data
 tests/      Tests, which run from Equicord's scripts folder
 tools/      Maintainer tools for syncing and privacy checks
-install.mjs Installs everything into an Equicord source
-setup.ps1   Windows setup, including missing prerequisites
-setup.mjs   Installation detection, build checks, backup and injection
-AGENTS.md   Install guide for AI agents
+install.mjs Installs everything into an Equicord source, and turns the bundle on
+AGENTS.md   Install and update guide for AI agents
 ```
 
 `ActivityTracker` depends on files in `voiceChannelLog`. `FakeControls` depends on `FakeMedia` and `FakeDeafen`, so install them together. `install.mjs` does this for you.
@@ -126,14 +110,16 @@ Everything these plugins record stays on your device. `settings/settings.public.
 
 ## Updating this repository
 
+Edit the plugins here, in `src/`. `install.mjs` copies them into a build.
+
+If you edited a plugin inside a build instead, bring it back with `sync.mjs`, which also regenerates the filtered settings and stops if it finds anything personal:
+
 ```sh
-node tools/sync.mjs
+EQUICORD_SOURCE=path/to/build node tools/sync.mjs
 git config core.hooksPath .githooks
 ```
 
-`sync.mjs` copies plugins from `../source` and stops if it finds anything personal. The hook repeats that check before every push.
-
-Run `node tools/setup.test.mjs` for setup detection, settings and recovery tests. End-to-end preparation can be checked with `setup.ps1 -PrepareOnly`.
+The hook repeats the privacy check before every push. `node tools/settings.test.mjs` and `node tools/privacy.test.mjs` cover the settings merges and the privacy filter.
 
 ## Disclaimer
 

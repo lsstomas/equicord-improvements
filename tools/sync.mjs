@@ -1,8 +1,8 @@
 // Maintainer tool: copies plugins from a local Equicord build into this repository
 // and regenerates the filtered settings. Stops if it finds anything personal.
 //
-// Usage: node tools/sync.mjs
-// EQUICORD_SOURCE overrides the source path, which defaults to ../source.
+// Usage: EQUICORD_SOURCE=path/to/build node tools/sync.mjs
+// EQUICORD_SOURCE is the Equicord source to copy from; it defaults to ../source.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
