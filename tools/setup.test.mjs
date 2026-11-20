@@ -17,16 +17,20 @@ function file(filename, text) {
     writeFileSync(filename, text);
 }
 
-function loaderArchive(target) {
+// With packageJson, matches what Equilotl writes: index.js and package.json, padded with "0".
+function loaderArchive(target, { packageJson = false } = {}) {
     const code = "require(" + JSON.stringify(target) + ")";
-    const header = JSON.stringify({ files: { "index.js": { size: code.length, offset: "0" } } });
+    const manifest = '{\n\t"name": "discord",\n\t"main": "index.js"\n}';
+    const files = { "index.js": { size: Buffer.byteLength(code), offset: "0" } };
+    if (packageJson) files["package.json"] = { size: Buffer.byteLength(manifest), offset: String(Buffer.byteLength(code)) };
+    const header = JSON.stringify({ files });
     const prefix = Buffer.alloc(16);
     const aligned = Math.ceil(Buffer.byteLength(header) / 4) * 4;
     prefix.writeUInt32LE(4, 0);
     prefix.writeUInt32LE(aligned + 8, 4);
     prefix.writeUInt32LE(aligned + 4, 8);
     prefix.writeUInt32LE(Buffer.byteLength(header), 12);
-    return Buffer.concat([prefix, Buffer.from(header.padEnd(aligned, "0")), Buffer.from(code)]);
+    return Buffer.concat([prefix, Buffer.from(header.padEnd(aligned, "0")), Buffer.from(code), ...packageJson ? [Buffer.from(manifest)] : []]);
 }
 
 try {
@@ -57,6 +61,17 @@ try {
     file(join(resources, "app.asar"), loaderArchive(sourceBuild));
     assert.equal(verifyInjection(resources, resolve(sourceBuild, "../..")), true);
     assert.equal(inspectDiscord(discordRoot).kind, "Equicord source build");
+    // The padding depends on how many digits the file sizes have, so pick a build path that puts
+    // "0" padding right before require, as on real Equilotl installs.
+    let equilotlBuild, equilotl;
+    for (let length = 0; length < 200 && !equilotl?.includes("0require("); length++) {
+        equilotlBuild = join(root, "b".repeat(length), "dist", "desktop");
+        equilotl = loaderArchive(equilotlBuild, { packageJson: true });
+    }
+    assert.ok(equilotl.includes("0require("), "The archive reproduces Equilotl's padding before the loader code");
+    file(join(resources, "app.asar"), equilotl);
+    assert.equal(readLoaderTarget(join(resources, "app.asar")), equilotlBuild, "The loader is read even when padding touches require");
+    assert.equal(verifyInjection(resources, resolve(equilotlBuild, "../..")), true, "Equilotl's loader confirms the injection");
     restoreLoader(resources, backup);
     assert.equal(readLoaderTarget(join(resources, "app.asar")), exePackage, "A failed injection can restore the previous .exe loader");
     rmSync(join(resources, "app.asar"));

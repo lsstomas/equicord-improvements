@@ -21,6 +21,25 @@ function run(command, args, cwd, capture = false, extraEnv = {}) {
     return result.stdout?.trim() ?? "";
 }
 
+// An asar file starts with a 4-byte pickle holding the header pickle's size, then the header pickle:
+// payload size, string length, the JSON index of the files and padding. File data follows, at the
+// offsets in the index. Equilotl pads with "0" characters, so the bytes read "00require(" and the
+// loader has to be read at its offset instead of searched for in the whole file.
+function readAsarFile(archive, name) {
+    try {
+        if (archive.length < 16 || archive.readUInt32LE(0) !== 4) return null;
+        const headerSize = archive.readUInt32LE(4);
+        const index = JSON.parse(archive.toString("utf8", 16, 16 + archive.readUInt32LE(12)));
+        const entry = index.files?.[name];
+        if (!entry || !Number.isInteger(entry.size)) return null;
+        const start = 8 + headerSize + Number(entry.offset);
+        if (!Number.isInteger(start) || start + entry.size > archive.length) return null;
+        return archive.toString("utf8", start, start + entry.size);
+    } catch {
+        return null;
+    }
+}
+
 export function readLoaderTarget(loader) {
     if (!existsSync(loader)) return null;
     let text;
@@ -30,7 +49,8 @@ export function readLoaderTarget(loader) {
         text = readFileSync(entry, "utf8");
     } else {
         if (statSync(loader).size > 128 * 1024) return null;
-        text = readFileSync(loader).toString("utf8");
+        const archive = readFileSync(loader);
+        text = readAsarFile(archive, "index.js") ?? archive.toString("utf8");
     }
     const literal = /\brequire\(("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\)/.exec(text)?.[1];
     if (!literal) return null;
