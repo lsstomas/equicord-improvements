@@ -20,7 +20,12 @@ function Refresh-SetupPath {
         [Environment]::GetEnvironmentVariable('Path', 'User'),
         $env:Path
     )
-    $env:Path = ($parts | Where-Object { $_ }) -join ';'
+    # The current PATH already holds the saved one, so keep each folder once. Every call would
+    # otherwise add it again, and once PATH passes 8191 characters cmd.exe stops finding
+    # commands: npm exec adds its own folders on top and then reports pnpm as not recognized.
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $folders = foreach ($part in $parts) { if ($part) { $part -split ';' } }
+    $env:Path = @($folders | Where-Object { $_ -and $seen.Add($_.TrimEnd('\')) }) -join ';'
 }
 
 # A tool can be installed but missing from this window's PATH (installed after the window opened,
