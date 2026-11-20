@@ -2,7 +2,7 @@
 
 My custom plugins and settings for [Equicord](https://github.com/Equicord/Equicord), ready to drop into any Equicord source.
 
-The manual plugin bundle was originally built against Equicord 1.15.15.0, commit `00abcbeea`. Full Windows preparation also passed on Equicord 1.15.17.2, commit `32b337cd`. The Windows setup downloads the current official `main` and checks compatibility before applying it.
+The manual plugin bundle was originally built against Equicord 1.15.15.0, commit `00abcbeea`. Full Windows setup last passed on Equicord 1.15.18.0, commit `d7da0517`. The Windows setup downloads the current official `main` and checks compatibility before applying it.
 
 ## Plugins
 
