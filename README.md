@@ -75,6 +75,8 @@ Auto-update stays off, because an update would replace the control panel.
 
 Local revision `2.0.13-improvements.1` reads Windows service state without relying on English field labels and uses CIM for the service configuration. It waits for a graceful service stop before trying to terminate remaining owned processes. New routes get up to eight startup probes, and probe failures include HTTP status, country or a network error in the local log. The dedicated probe session closes old connections after a tunnel starts.
 
+Local revision `2.0.13-improvements.2` brings the VPN layer up to upstream 2.0.21: the Proton helper that Proton still accepts, WireSock 3.8.2.1 (attachments no longer vanish on routes that fragment packets) and retries on a failed WireSock download. The first Go Live after updating replaces WireSock, so Windows asks for permission once.
+
 To reopen setup after **Set up later**, use **Run setup** in the plugin settings, the toolbox or the panel's **Advanced** tab.
 
 ## Recent compatibility fixes

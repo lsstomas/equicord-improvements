@@ -56,6 +56,18 @@ function pacDecides(url, host) {
     assert.match(sanitizeWireGuardConfig(raw, "C:\\Discord.exe"), /AllowedIPs = 0\.0\.0\.0\/0, ::\/0/, "Without a filter nothing changes");
 }
 
+// O WireSock só lê AllowedApps em [Peer]: uma linha em [Interface] tunelaria o computador inteiro.
+{
+    const raw = "[Interface]\nPrivateKey = a\n#@ws:AllowedApps = C:\\Other.exe\nAddress = 10.2.0.2/32\n\n[Peer]\nPublicKey = b\nAllowedIPs = 0.0.0.0/0\nEndpoint = 1.1.1.1:51820\n\n[Peer]\nPublicKey = c\n";
+    const lines = sanitizeWireGuardConfig(raw, "C:\\Discord.exe", "104.29.0.0/16").split("\r\n");
+    const apps = lines.filter(line => /AllowedApps/.test(line));
+    assert.deepEqual(apps, ["#@ws:AllowedApps = C:\\Discord.exe"], "Only the bundle's AllowedApps is kept");
+    const at = lines.indexOf(apps[0]);
+    assert.equal(lines[at - 1], "Endpoint = 1.1.1.1:51820", "AllowedApps closes the first [Peer]");
+    assert.ok(lines.indexOf("[Peer]") < at && at < lines.lastIndexOf("[Peer]"));
+    assert.ok(lines.includes("AllowedIPs = 104.29.0.0/16"), "The IP filter still applies");
+}
+
 // O freio do gateway na abertura.
 {
     const url = buildHoldPacUrl();

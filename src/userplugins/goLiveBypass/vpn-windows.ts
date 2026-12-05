@@ -23,9 +23,11 @@ import {
     type WireGuardConfigValidation,
 } from "./vpn-types";
 
-export const WIRESOCK_VERSION = "3.4.8.1";
-const WIRESOCK_DOWNLOAD = "https://wiresock.net/_api/download-release.php?product=wiresock-secure-connect-sdk&platform=x64&version=3.4.8.1&channel=winget";
-const WIRESOCK_INSTALLER_SHA256 = "abfeebdc645de36b95fabbed00c7fdb0bf4d0c68c5518608450619c61876d33e";
+// 3.8.2.1 corrige o checksum TCP de fragmentos IPv4 recebidos (wiresock/WireSockUI#168);
+// também é o mínimo aceito, então uma instalação anterior é trocada pelo instalador fixado.
+export const WIRESOCK_VERSION = "3.8.2.1";
+const WIRESOCK_DOWNLOAD = `https://wiresock.net/_api/download-release.php?product=wiresock-secure-connect-sdk&platform=x64&version=${WIRESOCK_VERSION}&channel=winget`;
+const WIRESOCK_INSTALLER_SHA256 = "3fa1ca6e595ff64ee638ccda8c14c8c5c6b65099130c4345f94464bcc3a0469c";
 const WIRESOCK_DRIVER_NAMES = ["ndiswgc", "ndiswg", "NDISRD"] as const;
 const WIRESOCK_EXECUTABLE = "wiresock-client.exe";
 const MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
@@ -501,27 +503,165 @@ function compareVersions(left: string, right: string): number {
     return 0;
 }
 
-export function selectWireSockCandidate(candidates: WireSockCandidate[]): WireSockCandidate | null {
+export function selectWireSockCandidate(candidates: WireSockCandidate[], minimum: string = WIRESOCK_VERSION): WireSockCandidate | null {
     return candidates
-        .filter(candidate => compareVersions(candidate.executableVersion, WIRESOCK_VERSION) >= 0)
-        .filter(candidate => compareVersions(candidate.boosterVersion, WIRESOCK_VERSION) >= 0)
+        .filter(candidate => compareVersions(candidate.executableVersion, minimum) >= 0)
+        .filter(candidate => compareVersions(candidate.boosterVersion, minimum) >= 0)
         .filter(candidate => candidate.executableVersion === candidate.boosterVersion)
         .sort((a, b) => compareVersions(b.executableVersion, a.executableVersion))[0] ?? null;
 }
 
-export function findWireSockCandidate(env: NodeJS.ProcessEnv = process.env): WireSockCandidate | null {
-    if (!isWindows()) return null;
-    const candidates = candidatePairs(env).flatMap(pair => {
+function scanWireSockCandidates(env: NodeJS.ProcessEnv = process.env): WireSockCandidate[] {
+    if (!isWindows()) return [];
+    return candidatePairs(env).flatMap(pair => {
         const executableVersion = versionOf(pair.executable);
         const boosterVersion = versionOf(pair.booster);
         return executableVersion && boosterVersion
             ? [{ ...pair, executableVersion, boosterVersion }]
             : [];
     });
-    return selectWireSockCandidate(candidates);
 }
 
-function downloadInstaller(target: string, url = WIRESOCK_DOWNLOAD, redirects = 0): Promise<void> {
+export function findWireSockCandidate(env: NodeJS.ProcessEnv = process.env): WireSockCandidate | null {
+    return selectWireSockCandidate(scanWireSockCandidates(env));
+}
+
+// Último SDK aceito antes da exigência da 3.8.2.1. Só serve de reserva: quando a troca falha numa
+// máquina em que o Windows Installer não instala nada (1632 sem %SystemRoot%\Installer, num
+// Windows "enxugado"), bloquear a ativação derrubava quem funcionava na versão anterior do app.
+export const WIRESOCK_FALLBACK_VERSION = "3.4.8.1";
+
+// Códigos de saída do setup (Burn/Windows Installer) que já apareceram ou que têm ação clara.
+// Sem eles o erro chegava como "Command failed: powershell.exe …", e o código se perdia.
+const WIRESOCK_INSTALLER_EXIT_MEANINGS: Record<number, string> = {
+    1601: "o serviço Windows Installer não está acessível",
+    1602: "a instalação foi cancelada",
+    1603: "erro fatal durante a instalação",
+    1612: "o pacote da versão instalada sumiu e o Windows não consegue removê-la",
+    1618: "outra instalação já está em andamento; espere terminar ou reinicie o Windows",
+    1619: "o pacote de instalação não pôde ser aberto",
+    1620: "o pacote de instalação não pôde ser aberto",
+    1625: "uma política do sistema bloqueia a instalação",
+    1632: "o Windows Installer não consegue gravar na pasta temporária ou na pasta Installer do Windows",
+    1638: "outra versão do WireSock já está instalada",
+};
+
+/** Normaliza o código (HRESULT 0x8007xxxx vira o código Win32) e devolve o texto conhecido. */
+export function describeWireSockInstallerExit(rawCode: unknown): { code: number | null; meaning: string } {
+    let code = typeof rawCode === "number" ? rawCode : Number(rawCode);
+    // null/undefined (processo morto por sinal) viraria 0 em Number(): mesma defesa da GUI
+    // (wiresock-install-diag.ts), para o log não registrar saída 0 que não aconteceu.
+    if (rawCode === null || rawCode === undefined || !Number.isFinite(code)) return { code: null, meaning: "" };
+    const unsigned = code < 0 ? code + 0x1_0000_0000 : code;
+    if (unsigned >= 0x8007_0000 && unsigned <= 0x8007_FFFF) code = unsigned & 0xFFFF;
+    return { code, meaning: WIRESOCK_INSTALLER_EXIT_MEANINGS[code] ?? "" };
+}
+
+/**
+ * Linhas de erro do log do próprio setup (`%TEMP%\WireSock_Secure_Connect_SDK_*.log`), sem o
+ * prefixo de processo/horário do Burn e sem caminhos. Era o único lugar que dizia em qual pacote
+ * o 0x80070660 aparecia; antes isso exigia pedir o arquivo à pessoa.
+ */
+export function extractWireSockInstallerLogErrors(text: string, max = 6): string[] {
+    const lines: string[] = [];
+    for (const raw of text.split(/\r?\n/)) {
+        if (!/\berror\b|\bfailed\b|0x8007[0-9a-f]{4}/i.test(raw)) continue;
+        const line = raw
+            .replace(/^\[[0-9A-Fa-f]+:[0-9A-Fa-f]+\]\[[^\]]+\]/, "")
+            .replace(/[A-Za-z]:\\[^\s"',;]*/g, "<caminho>")
+            .replace(/\\\\[^\s"',;]+/g, "<caminho>")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 200);
+        if (line && !lines.includes(line)) lines.push(line);
+    }
+    return lines.slice(-max);
+}
+
+function collectWireSockInstallerLogErrors(sinceMs: number): string[] {
+    try {
+        const dir = os.tmpdir();
+        const files = fs.readdirSync(dir)
+            .filter(name => /^WireSock_Secure_Connect_SDK_.*\.log$/i.test(name))
+            .map(name => ({ name, mtime: fs.statSync(path.join(dir, name)).mtimeMs }))
+            .filter(file => file.mtime >= sinceMs - 5_000)
+            .sort((a, b) => a.mtime - b.mtime);
+        const lines: string[] = [];
+        for (const file of files.slice(-4)) {
+            const text = fs.readFileSync(path.join(dir, file.name), "utf8").slice(-256 * 1024);
+            for (const line of extractWireSockInstallerLogErrors(text)) if (!lines.includes(line)) lines.push(line);
+        }
+        return lines.slice(-6);
+    } catch {
+        return [];
+    }
+}
+
+export function windowsInstallerFolderPresent(env: NodeJS.ProcessEnv = process.env): boolean | null {
+    const root = env.SystemRoot || env.windir;
+    if (!root) return null;
+    try { return fs.statSync(path.join(root, "Installer")).isDirectory(); } catch { return false; }
+}
+
+/**
+ * Causa provável e o reparo manual, por extenso no log. O plugin NÃO mexe na pasta do sistema: só
+ * deixa escrito o que falta e o que fazer como administrador (mesmo texto da GUI).
+ */
+export function installerFolderDiagnosis(installerFolder: boolean | null): { causa_provavel: string; acao_manual: string } | null {
+    if (installerFolder !== false) return null;
+    return {
+        causa_provavel: "pasta %SystemRoot%\\Installer ausente: o Windows Installer recusa qualquer pacote MSI (codigo 1632)",
+        acao_manual: "como administrador, recriar %SystemRoot%\\Installer (SYSTEM e Administradores: controle total; Todos: leitura; oculta e de sistema) e ativar de novo",
+    };
+}
+
+/** Retrato do que foi escolhido na última ativação, para o relato e o env.snapshot. */
+let lastWireSockSelection: { version: string; upgrade: "ok" | "falhou_usando_anterior" | "nao_necessario" } | null = null;
+// Uma troca que falhou não é repetida a cada ativação da mesma sessão: cada tentativa baixa o setup
+// e pede elevação de novo, e numa máquina que não instala MSI o resultado não muda até reiniciar.
+let upgradeFailedThisSession = false;
+
+export function windowsEnvironmentSnapshot(env: NodeJS.ProcessEnv = process.env): Record<string, string | boolean> {
+    const snapshot: Record<string, string | boolean> = { so: "windows", so_build: os.release() };
+    const installer = windowsInstallerFolderPresent(env);
+    if (installer !== null) snapshot.msi_pasta_installer = installer;
+    if (lastWireSockSelection) {
+        snapshot.wiresock_versao = lastWireSockSelection.version;
+        snapshot.wiresock_upgrade = lastWireSockSelection.upgrade;
+    }
+    return snapshot;
+}
+
+// Um 502 do site oficial (#429, #432) derrubava a ativação inteira. Mesmo retry da GUI
+// (downloadOfficialWireSock): HTTP 429/502/503/504 e timeout, até três tentativas com espera curta.
+// Sem mirror: o hash fixado continua a origem da verdade.
+const WIRESOCK_DOWNLOAD_ATTEMPTS = 3;
+
+function wireSockDownloadStatusError(status: number | undefined): Error {
+    const transient = status === 429 || status === 502 || status === 503 || status === 504;
+    return new Error(`The WireSock download returned HTTP ${status ?? "unknown"}.${transient ? " The official site may be unavailable right now; try turning it on again in a moment." : ""}`);
+}
+
+function wireSockDownloadRetryable(error: unknown): boolean {
+    return error instanceof Error && /HTTP (?:429|502|503|504)\b|Timed out downloading/.test(error.message);
+}
+
+export async function downloadInstaller(target: string, log: WireSockLogger, sleep = wait): Promise<void> {
+    for (let attempt = 1; attempt <= WIRESOCK_DOWNLOAD_ATTEMPTS; attempt++) {
+        try {
+            await downloadInstallerOnce(target);
+            return;
+        } catch (error) {
+            if (attempt === WIRESOCK_DOWNLOAD_ATTEMPTS || !wireSockDownloadRetryable(error)) throw error;
+            log("warn", "wiresock.download.retry", { tentativa: attempt, erro: logError(error) });
+            await sleep(1000 * attempt);
+            // Um timeout no meio do corpo deixa o arquivo parcial, e a próxima tentativa abre com `wx`.
+            await fs.promises.rm(target, { force: true }).catch(() => {});
+        }
+    }
+}
+
+function downloadInstallerOnce(target: string, url = WIRESOCK_DOWNLOAD, redirects = 0): Promise<void> {
     return new Promise((resolve, reject) => {
         try {
             const parsed = new URL(url);
@@ -539,12 +679,12 @@ function downloadInstaller(target: string, url = WIRESOCK_DOWNLOAD, redirects = 
                 if (redirects >= 3) { reject(new Error("Too many redirects on the WireSock installer.")); return; }
                 // O endpoint oficial pode apontar para o CDN do próprio wiresock.net.
                 const next = new URL(response.headers.location, url).toString();
-                void downloadInstaller(target, next, redirects + 1).then(resolve, reject);
+                void downloadInstallerOnce(target, next, redirects + 1).then(resolve, reject);
                 return;
             }
             if (response.statusCode !== 200) {
                 response.resume();
-                reject(new Error(`The WireSock download returned HTTP ${response.statusCode ?? "unknown"}.`));
+                reject(wireSockDownloadStatusError(response.statusCode));
                 return;
             }
             const output = fs.createWriteStream(target, { flags: "wx" });
@@ -672,6 +812,51 @@ export function parseWireSockUninstallEntries(raw: string): string[] {
     } catch {
         return [];
     }
+}
+
+/**
+ * Pastas onde o registro diz que o WireSock foi instalado. MSI nem sempre grava
+ * InstallLocation; o DisplayIcon (exe do app) supre o diretorio nesses casos.
+ */
+export function parseWireSockUninstallLocations(raw: string): string[] {
+    try {
+        const parsed = JSON.parse(raw) as unknown;
+        const rows = Array.isArray(parsed) ? parsed : [parsed];
+        const out = new Set<string>();
+        for (const row of rows) {
+            const { location, icon } = (row ?? {}) as { location?: unknown; icon?: unknown; };
+            let dir = typeof location === "string" ? location.trim().replace(/^"|"$/g, "") : "";
+            if (!dir && typeof icon === "string" && icon.trim()) {
+                const exe = icon.trim().replace(/,\s*-?\d+$/, "").replace(/^"|"$/g, "");
+                if (/\.exe$/i.test(exe)) dir = path.win32.dirname(exe);
+            }
+            if (dir) out.add(dir.replace(/[\\/]+$/, ""));
+        }
+        return [...out];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Instalacoes registradas fora das raizes aceitas (#402: SDK em "D:\Program Files").
+ * O cliente roda elevado, entao a busca NAO se estende a essas pastas: numa unidade que
+ * nao e a do sistema a pasta costuma herdar escrita para usuarios comuns.
+ */
+export function wireSockForeignInstallLocations(locations: string[], roots: string[]): string[] {
+    const norm = (value: string) => path.win32.normalize(value).replace(/[\\/]+$/, "").toLowerCase();
+    const accepted = roots.map(norm);
+    return locations.filter(location => {
+        const current = norm(location);
+        return !accepted.some(root => current === root || current.startsWith(`${root}\\`));
+    });
+}
+
+export function wireSockForeignInstallMessage(location: string): string {
+    return `WireSock is installed in "${location}", outside the Windows programs folder. `
+        + "For safety, GoLiveBypass only uses WireSock installed under C:\\Program Files. "
+        + "Uninstall \"WireSock Secure Connect\" in Settings > Apps, restart the computer and turn it on again: "
+        + "the plugin installs the right version in the right place.";
 }
 
 export interface WireSockNetworkRestoreResult {
@@ -811,8 +996,8 @@ export function wireSockInstallFailureHint(restore: WireSockNetworkRestoreResult
     return `The install failed and the network couldn't be confirmed (${restore.residual.join("; ") || "no details"}). Use "Restore network" in the plugin panel. If it persists, run Repair again for "WireSock Secure Connect" in Programs and Features.`;
 }
 
-async function hasWireSockUninstallRegistration(): Promise<{ registered: boolean; entries: string[] }> {
-    const script = "$roots=@('HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'); $found=@(); foreach($root in $roots){ try { Get-ItemProperty -Path $root -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.DisplayName -match '(?i)wire\\s?sock|wglaunch' } | ForEach-Object { $found += [PSCustomObject]@{ name=[string]$_.DisplayName } } } catch {} }; ConvertTo-Json -Compress $found";
+async function hasWireSockUninstallRegistration(): Promise<{ registered: boolean; entries: string[]; locations: string[]; }> {
+    const script = "$roots=@('HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'); $found=@(); foreach($root in $roots){ try { Get-ItemProperty -Path $root -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.DisplayName -match '(?i)wire\\s?sock|wglaunch' } | ForEach-Object { $found += [PSCustomObject]@{ name=[string]$_.DisplayName; location=[string]$_.InstallLocation; icon=[string]$_.DisplayIcon } } } catch {} }; ConvertTo-Json -Compress $found";
     try {
         const output = await new Promise<string>((resolve, reject) => {
             const child = execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
@@ -821,9 +1006,9 @@ async function hasWireSockUninstallRegistration(): Promise<{ registered: boolean
             child.once("error", reject);
         });
         const entries = parseWireSockUninstallEntries(output);
-        return { registered: entries.length > 0, entries };
+        return { registered: entries.length > 0, entries, locations: parseWireSockUninstallLocations(output) };
     } catch {
-        return { registered: false, entries: [] };
+        return { registered: false, entries: [], locations: [] };
     }
 }
 
@@ -850,17 +1035,26 @@ export function ensureWireSockInstalled(log: WireSockLogger): Promise<string> {
 async function ensureWireSockInstalledOnce(log: WireSockLogger): Promise<string> {
     if (!isWindows()) throw new Error("This plugin version's VPN requires Windows x64.");
     if (process.arch !== "x64") throw new Error("This plugin version's VPN requires Windows x64.");
-    const existing = findWireSockCandidate();
+    const candidates = scanWireSockCandidates();
+    const existing = selectWireSockCandidate(candidates);
     if (existing) {
+        lastWireSockSelection = { version: existing.executableVersion, upgrade: "nao_necessario" };
         log("info", "WireSock SDK compatível encontrado", { version: existing.executableVersion });
         return existing.executable;
+    }
+    const previous = selectWireSockCandidate(candidates, WIRESOCK_FALLBACK_VERSION);
+    if (previous && upgradeFailedThisSession) {
+        lastWireSockSelection = { version: previous.executableVersion, upgrade: "falhou_usando_anterior" };
+        log("warn", "wiresock.upgrade.skipped", { version: previous.executableVersion, motivo: "a troca já falhou nesta sessão; reinicie o Discord para tentar de novo" });
+        return previous.executable;
     }
 
     const temporary = await fs.promises.mkdtemp(path.join(os.tmpdir(), "golive-plugin-wiresock-"));
     const installer = path.join(temporary, "wiresock-sdk.exe");
+    const startedAt = Date.now();
     try {
         log("info", "baixando instalador oficial do WireSock", { version: WIRESOCK_VERSION });
-        await downloadInstaller(installer);
+        await downloadInstaller(installer, log);
         if (sha256(installer).toLowerCase() !== WIRESOCK_INSTALLER_SHA256)
             throw new Error("The WireSock installer hash doesn't match the pinned official release.");
         const state = await detectWireSockInstallState();
@@ -891,16 +1085,69 @@ async function ensureWireSockInstalledOnce(log: WireSockLogger): Promise<string>
             }
             installed = await waitForCompatibleWireSock(WIRESOCK_SETTLE_TIMEOUT_MS);
         }
-        if (!installed) throw new Error("The WireSock installer finished but left no compatible SDK install.");
+        if (!installed) {
+            // O setup reinstala na pasta ja registrada; fora das raizes aceitas, repetir a
+            // ativacao nunca acha o cliente. Dizer onde esta e como sair (#402).
+            const registration = await hasWireSockUninstallRegistration();
+            const foreign = wireSockForeignInstallLocations(registration.locations, wireSockSearchRoots());
+            if (foreign.length > 0) {
+                log("warn", "instalacao WireSock fora das raizes aceitas", { pastas: foreign.join(" | ") });
+                throw new Error(wireSockForeignInstallMessage(foreign[0]));
+            }
+            throw new Error("The WireSock installer finished but left no compatible SDK install.");
+        }
+        lastWireSockSelection = { version: WIRESOCK_VERSION, upgrade: "ok" };
         return installed;
     } catch (error) {
-        const code = Number((error as { code?: unknown })?.code);
-        if (code === 1223) throw new Error("The WireSock install was cancelled by the user.");
+        const exitCodeFromError = (error: unknown): number | null => {
+            if (!error || typeof error !== "object" || !("code" in error)) return null;
+            const code = Number(error.code);
+            return Number.isFinite(code) ? code : null;
+        };
+        const exit = describeWireSockInstallerExit(exitCodeFromError(error));
+        const cancelled = exit.code === 1223;
+        // Reinicialização pedida pelo setup (3010/1641): a instalação nova pode estar pela metade,
+        // não dá para confiar na anterior até o Windows reiniciar (mesma defesa da GUI,
+        // wireSockInstallerExitKind).
+        if (exit.code === 3010 || exit.code === 1641) throw error;
         // O setup ja tocou o driver: a maquina nao pode ficar sem saida por causa disso.
-        const restore = await restoreWireSockNetwork(log, { force: true });
-        log("error", "instalacao do WireSock falhou", { erro: logError(error), restore: { ...restore } });
-        const hint = wireSockInstallFailureHint(restore);
-        throw new Error(`Couldn't prepare WireSock: ${logError(error)}${hint ? ` ${hint}` : ""}`);
+        const restore = cancelled ? null : await restoreWireSockNetwork(log, { force: true });
+        const installerFolder = windowsInstallerFolderPresent();
+        const setupErrors = collectWireSockInstallerLogErrors(startedAt);
+        log(cancelled ? "warn" : "error", "wiresock.install.failed", {
+            exit_code: exit.code ?? "desconhecido",
+            significado: exit.meaning || undefined,
+            msi_pasta_installer: installerFolder ?? undefined,
+            setup_erros: setupErrors.length ? setupErrors : undefined,
+            ...installerFolderDiagnosis(installerFolder),
+            erro: logError(error),
+            ...(restore ? { restore: { ...restore } } : {}),
+        });
+        // A versão anterior continua instalada (a falha do setup é desfeita por ele mesmo) e
+        // funcionava até a exigência subir: ativar com ela é melhor que derrubar quem já usava.
+        // O problema dos anexos nas rotas que fragmentam volta só nessa máquina, e fica no log.
+        const stillThere = selectWireSockCandidate(scanWireSockCandidates(), WIRESOCK_FALLBACK_VERSION);
+        if (stillThere) {
+            upgradeFailedThisSession = true;
+            lastWireSockSelection = { version: stillThere.executableVersion, upgrade: "falhou_usando_anterior" };
+            log("warn", "wiresock.upgrade.fallback", {
+                version: stillThere.executableVersion,
+                esperado: WIRESOCK_VERSION,
+                exit_code: exit.code ?? "desconhecido",
+                motivo: "a troca do SDK falhou; ativando com a versão já instalada, sem a correção de fragmentos IP",
+                ...installerFolderDiagnosis(installerFolder),
+            });
+            return stillThere.executable;
+        }
+        if (cancelled) throw new Error("The WireSock install was cancelled by the user.");
+        const exitText = exit.code !== null && exit.code !== 1
+            ? ` The installer exited with code ${exit.code}${exit.meaning ? ` (${exit.meaning})` : ""}.`
+            : "";
+        const folderText = installerFolder === false
+            ? " The Windows Installer folder (%SystemRoot%\\Installer) is missing; no MSI package installs without it."
+            : "";
+        const hint = restore ? wireSockInstallFailureHint(restore) : "";
+        throw new Error(`Couldn't prepare WireSock: ${logError(error)}${exitText}${folderText}${hint ? ` ${hint}` : ""}`);
     } finally {
         await fs.promises.rm(temporary, { recursive: true, force: true }).catch(() => {});
     }

@@ -51,6 +51,7 @@ export interface VpnSettings {
     protonCountry: string;
     protonFreeOnly: boolean;
     protonAutoPing: boolean;
+    protonAvoidFreeMexico: boolean;
 }
 
 export interface VpnOwnerRecord {
@@ -143,6 +144,7 @@ export const DEFAULT_VPN_SETTINGS: Readonly<VpnSettings> = Object.freeze({
     protonCountry: "",
     protonFreeOnly: true,
     protonAutoPing: true,
+    protonAvoidFreeMexico: false,
 });
 
 export function normalizeVpnSettings(raw: unknown): VpnSettings {
@@ -165,6 +167,7 @@ export function normalizeVpnSettings(raw: unknown): VpnSettings {
         protonCountry: country,
         protonFreeOnly: value.protonFreeOnly !== false,
         protonAutoPing: value.protonAutoPing !== false,
+        protonAvoidFreeMexico: value.protonAvoidFreeMexico === true,
     };
 }
 
@@ -187,14 +190,20 @@ export function sanitizeWireGuardConfig(raw: string, allowedApps: string, allowe
     if (!raw.trim()) throw new Error("The WireGuard config is empty.");
     if (!allowedApps.trim()) throw new Error("AllowedApps can't be empty.");
 
-    const lines = raw.split(/\r?\n/).map(line => {
-        if (/^\s*DNS\s*=/i.test(line)) return "";
-        if (/^\s*(?:#@ws:)?AllowedApps\s*=/i.test(line)) return `#@ws:AllowedApps = ${allowedApps}`;
-        if (allowedIps && /^\s*AllowedIPs\s*=/i.test(line)) return `AllowedIPs = ${allowedIps}`;
-        return line;
-    });
-    if (!lines.some(line => /^\s*#@ws:AllowedApps\s*=/i.test(line)))
-        lines.push(`#@ws:AllowedApps = ${allowedApps}`);
+    const lines = raw.split(/\r?\n/)
+        .filter(line => !/^\s*(?:#@ws:)?AllowedApps\s*=/i.test(line))
+        .map(line => {
+            if (/^\s*DNS\s*=/i.test(line)) return "";
+            if (allowedIps && /^\s*AllowedIPs\s*=/i.test(line)) return `AllowedIPs = ${allowedIps}`;
+            return line;
+        });
+    // O WireSock só lê AllowedApps dentro de [Peer]; em [Interface] a linha é ignorada e o
+    // túnel vale para o computador inteiro. Vai no fim da primeira seção [Peer].
+    const peer = lines.findIndex(line => /^\s*\[Peer\]\s*$/i.test(line));
+    let end = peer < 0 ? -1 : lines.findIndex((line, i) => i > peer && /^\s*\[/.test(line));
+    if (end < 0) end = lines.length;
+    while (end - 1 > peer && !lines[end - 1].trim()) end--;
+    lines.splice(end, 0, `#@ws:AllowedApps = ${allowedApps}`);
     return lines.join("\r\n");
 }
 

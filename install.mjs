@@ -31,8 +31,8 @@ const LAST_ONLINE_COMMIT = "493727b2b3d048dd28fe2cab5921117621ac8b92";
 const LAST_ONLINE_URL = `https://raw.githubusercontent.com/k1ng0p/LastOnlineTracker/${LAST_ONLINE_COMMIT}/index.tsx`;
 const LAST_ONLINE_PATH = "src/userplugins/lastOnlineTracker";
 
-const PROTON_HELPER_URL = "https://github.com/bezumiya/GoLiveBypass/releases/download/v2.0.13/proton-confgen-2.0.13-win-x64.exe";
-const PROTON_HELPER_SHA256 = "a00f8631ab357bf931797b0ab22500b9159e6409acd1ed74d6b6234e45c596bf";
+const PROTON_HELPER_URL = "https://github.com/bezumiya/GoLiveBypass/releases/download/v2.0.21/proton-confgen-2.0.21-win-x64.exe";
+const PROTON_HELPER_SHA256 = "d25016f174266d74d4a567010d56c1d6db70addf2b68014710241cdf11e445ef";
 const PROTON_HELPER_PATH = "src/userplugins/goLiveBypass/bin/win32-x64";
 
 function getSettingsPath() {
