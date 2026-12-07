@@ -60,7 +60,8 @@ export const buildName = (equicordCommit: string, bundleCommit: string) => `${eq
 
 const readJson = (path: string) => {
     try {
-        return JSON.parse(readFileSync(path, "utf8"));
+        // A BOM, as Windows PowerShell 5.1 writes, isn't JSON.
+        return JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
     } catch {
         return null;
     }
@@ -69,7 +70,8 @@ const readJson = (path: string) => {
 const isRecord = (value: any): value is BuildRecord =>
     value && typeof value === "object"
     && ["name", "equicordCommit", "equicordVersion", "bundleCommit", "goLiveBypassRelease", "builtAt"].every(key => typeof value[key] === "string" && value[key])
-    && Array.isArray(value.plugins) && Array.isArray(value.checks);
+    && Array.isArray(value.plugins) && value.plugins.every((name: unknown) => typeof name === "string")
+    && Array.isArray(value.checks);
 
 /** A build's record, or null while it is unfinished. A build without one is never loaded. */
 export function readRecord(build: string): BuildRecord | null {

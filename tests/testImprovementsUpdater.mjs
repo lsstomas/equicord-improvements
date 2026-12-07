@@ -152,6 +152,11 @@ function discordInstall(loaderTarget, { form = "asar", siblings = [] } = {}) {
     const unfinished = folder("unfinished");
     writeFileSync(join(unfinished, "improvements-build.json"), JSON.stringify({ name: "x" }));
     assert.equal(readRecord(unfinished), null, "A partial record isn't complete");
+    const record = { name: "x", equicordCommit: EQ, equicordVersion: "1.15.20.0", bundleCommit: BUNDLE_NEW, goLiveBypassRelease: "v2.0.21", plugins: ["GoLiveBypass"], builtAt: "2026-12-07T22:23:50Z", checks: ["build"] };
+    writeFileSync(join(unfinished, "improvements-build.json"), `\uFEFF${JSON.stringify(record)}`);
+    assert.deepEqual(readRecord(unfinished), record, "A BOM from Windows PowerShell is ignored");
+    writeFileSync(join(unfinished, "improvements-build.json"), JSON.stringify({ ...record, plugins: [{ value: ["GoLiveBypass"], Count: 1 }] }));
+    assert.equal(readRecord(unfinished), null, "PowerShell's wrapped array isn't a plugin list");
     assert.deepEqual(buildsToRemove(["a", "b", "c", "d"], ["b", null, "d", undefined]), ["a", "c"]);
 
     const layout = layoutOf(folder("lock"));
