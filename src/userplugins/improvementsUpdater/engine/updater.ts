@@ -83,6 +83,26 @@ export interface CheckResult {
 const DIST_FILES = ["patcher.js", "renderer.js", "preload.js", "package.json"];
 const TAIL_LINES = 40;
 
+/**
+ * How to run the pnpm installed in a prefix, from its package.json `bin`: pnpm 11 and newer ship a native
+ * executable, older ones a script for node. Null when it isn't installed there.
+ */
+export function pnpmIn(prefix: string, node = "node"): { command: string; args: string[]; } | null {
+    const pkg = join(prefix, "node_modules", "pnpm");
+    let bin: unknown;
+    try {
+        bin = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).bin;
+    } catch {
+        return null;
+    }
+    const entry = typeof bin === "string" ? bin : (bin as Record<string, string> | undefined)?.pnpm;
+    if (!entry) return null;
+
+    const path = join(pkg, entry);
+    if (!existsSync(path)) return null;
+    return /\.[cm]?js$/.test(path) ? { command: node, args: [path] } : { command: path, args: [] };
+}
+
 class StepFailed extends Error {
     constructor(readonly step: string, message: string) {
         super(message);
@@ -200,8 +220,8 @@ export class Updater {
         if (!version) throw new Error(`Equicord's package.json names no pnpm version: ${manager || "nothing"}`);
 
         const prefix = join(this.layout.tools, `pnpm-${version}`);
-        const cli = join(prefix, "node_modules", "pnpm", "bin", "pnpm.cjs");
-        if (existsSync(cli)) return cli;
+        const installed = pnpmIn(prefix, this.node);
+        if (installed) return installed;
 
         // npm's own script, beside node, so no .cmd file goes through Windows PowerShell 5.1 or cmd.exe.
         const node = (await this.run(this.node, ["-p", "process.execPath"], this.layout.root)).stdout.trim();
@@ -209,8 +229,9 @@ export class Updater {
         if (!existsSync(npm)) throw new Error(`npm wasn't found next to ${node}`);
         mkdirSync(prefix, { recursive: true });
         await this.run(this.node, [npm, "install", "--prefix", prefix, "--no-save", "--no-package-lock", `pnpm@${version}`], prefix);
-        if (!existsSync(cli)) throw new Error(`pnpm ${version} didn't install into ${prefix}`);
-        return cli;
+        const pnpm = pnpmIn(prefix, this.node);
+        if (!pnpm) throw new Error(`pnpm ${version} didn't install into ${prefix}`);
+        return pnpm;
     }
 
     /** Starts an update in the background. Returns false when another one holds the lock. */
@@ -293,12 +314,12 @@ export class Updater {
                     return this.pnpm(build);
                 });
 
-                await this.step("install", () => this.run(this.node, [pnpm, "install", "--frozen-lockfile"], build));
+                await this.step("install", () => this.run(pnpm.command, [...pnpm.args, "install", "--frozen-lockfile"], build));
                 await this.step("apply", () => this.run(this.node, [join(layout.bundle, "install.mjs"), build], build));
-                await this.step("typecheck", () => this.run(this.node, [pnpm, "exec", "tsc", "--noEmit"], build));
+                await this.step("typecheck", () => this.run(pnpm.command, [...pnpm.args, "exec", "tsc", "--noEmit"], build));
                 for (const test of tests) await this.step(`test:${test}`, () => this.run(this.node, [join("scripts", test)], build));
                 await this.step("build", async () => {
-                    await this.run(this.node, [pnpm, "build", "--disable-updater"], build);
+                    await this.run(pnpm.command, [...pnpm.args, "build", "--disable-updater"], build);
                     const missing = DIST_FILES.filter(file => !existsSync(join(build, "dist", "desktop", file)));
                     if (missing.length) throw new Error(`The build has no ${missing.join(", ")} in dist\\desktop`);
                 });

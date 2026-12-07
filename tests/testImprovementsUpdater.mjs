@@ -27,7 +27,7 @@ const { readAsar, writeAsar } = await load("engine/asar.ts");
 const { buildOfTarget, loaderFolders, parseLoaderTarget, patchStockResources, readLoader, retarget, rewriteLoader } = await load("engine/loader.ts");
 const { acquireLock, buildName, buildsToRemove, layoutOf, readRecord, releaseLock } = await load("engine/layout.ts");
 const { LOG_FORMAT, parseLog, parseRunRecord } = await load("engine/updates.ts");
-const { Updater } = await load("engine/updater.ts");
+const { pnpmIn, Updater } = await load("engine/updater.ts");
 
 const temp = mkdtempSync(join(tmpdir(), "improvements-updater-"));
 process.on("exit", () => rmSync(temp, { recursive: true, force: true }));
@@ -183,6 +183,21 @@ function discordInstall(loaderTarget, { form = "asar", siblings = [] } = {}) {
     assert.equal(parseRunRecord("nope"), null);
 }
 
+// pnpm runs from its package.json bin: a native executable, or a script for node in older versions.
+{
+    const prefix = folder("pnpm");
+    assert.equal(pnpmIn(prefix), null, "Not installed");
+    const pkg = join(prefix, "node_modules", "pnpm");
+    mkdirSync(join(pkg, "bin"), { recursive: true });
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ bin: { pnpm: "bin/pnpm.cjs" } }));
+    assert.equal(pnpmIn(prefix), null, "The bin it names is missing");
+    writeFileSync(join(pkg, "bin", "pnpm.cjs"), "");
+    assert.deepEqual(pnpmIn(prefix, "node"), { command: "node", args: [join(pkg, "bin", "pnpm.cjs")] });
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ bin: { pnpm: "pnpm.exe" } }));
+    writeFileSync(join(pkg, "pnpm.exe"), "");
+    assert.deepEqual(pnpmIn(prefix), { command: join(pkg, "pnpm.exe"), args: [] });
+}
+
 // The whole update, against a fake git, node and pnpm.
 function fakeMachine({ failAt, loaderForm = "asar", siblings = [] } = {}) {
     const root = folder("EquicordImprovements");
@@ -190,7 +205,8 @@ function fakeMachine({ failAt, loaderForm = "asar", siblings = [] } = {}) {
     const runningBuild = join(layout.builds, RUNNING);
     mkdirSync(join(runningBuild, "dist", "desktop"), { recursive: true });
     const resources = discordInstall(join(runningBuild, "dist", "desktop"), { form: loaderForm, siblings });
-    const pnpmCli = join(layout.tools, "pnpm-12.18.0", "node_modules", "pnpm", "bin", "pnpm.cjs");
+    const pnpmPackage = join(layout.tools, "pnpm-12.18.0", "node_modules", "pnpm");
+    const pnpmExe = join(pnpmPackage, "pnpm.exe");
     const calls = [];
 
     const exec = async (command, args, options = {}) => {
@@ -222,8 +238,8 @@ function fakeMachine({ failAt, loaderForm = "asar", siblings = [] } = {}) {
             return ok();
         }
 
-        if (command === "node") {
-            const step = args[0] === pnpmCli ? args.slice(1).join(" ") : args[0];
+        if (command === "node" || command === pnpmExe) {
+            const step = command === pnpmExe ? args.join(" ") : args[0];
             if (failAt && step.includes(failAt)) {
                 options.onOutput?.("src/plugins/x.ts(1,1): error TS2304: Cannot find name 'Button'.\n");
                 return { code: 2, stdout: "", stderr: "" };
@@ -239,8 +255,10 @@ function fakeMachine({ failAt, loaderForm = "asar", siblings = [] } = {}) {
         return { code: 127, stdout: "", stderr: `${command}: not found` };
     };
 
-    mkdirSync(join(pnpmCli, ".."), { recursive: true });
-    writeFileSync(pnpmCli, "");
+    // pnpm 12 as installed by npm: package.json#bin points at a native executable.
+    mkdirSync(pnpmPackage, { recursive: true });
+    writeFileSync(join(pnpmPackage, "package.json"), JSON.stringify({ bin: { pnpm: "pnpm.exe", pnpx: "pnpx.exe" } }));
+    writeFileSync(pnpmExe, "");
     const updater = new Updater({ root, runningBuild, runningResources: resources, bundleUrl: "https://github.com/lsstomas/equicord-improvements.git", exec, pid: 1, isAlive: () => true });
     return { root, layout, runningBuild, resources, updater, calls };
 }
