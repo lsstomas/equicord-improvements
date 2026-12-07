@@ -1,6 +1,6 @@
 # Installing equicord-improvements
 
-How an AI agent installs or updates these plugins for a user. A fresh install and an update are the same run: build the current official Equicord with this bundle, check it, then swap Discord's loader to it with a backup to fall back on.
+How an AI agent installs or updates these plugins for a user. A fresh install and an update are the same run: build the Equicord commit pinned in `upstream.json` with this bundle, check it, then swap Discord's loader to it with a backup to fall back on.
 
 ## Rules
 
@@ -33,10 +33,11 @@ Windows paths; elsewhere, keep the same layout in a folder of the user's choice.
 2. **Detect.** For each installed Discord channel, read its current loader. Use the channel the user names; otherwise Stable, then Canary, then PTB. Done when you can tell the user which channel you will change and what it loads today.
 
 3. **Build.** Discord stays untouched in this step.
-   1. Clone `upstream` with `--depth 1 --branch main`, or run `git fetch --depth 1 origin main` in an existing one.
-   2. Add the build: `git -C upstream worktree add --detach builds\<upstream 8>-<bundle 8> origin/main`.
-   3. Run pnpm at the exact version in the build's `package.json` `packageManager`: `npm exec --yes --package=pnpm@<version> -- pnpm <command>`.
-   4. In the build, run in order:
+   1. Read the pinned commit: `node <this repository>\tools\upstream.mjs equicord.commit`. This bundle was validated on that commit only.
+   2. Clone `upstream` with `--depth 1 --branch main` if it doesn't exist, then fetch the pinned commit in it: `git fetch --depth 1 origin <commit>`.
+   3. Add the build: `git -C upstream worktree add --detach builds\<commit 8>-<bundle 8> <commit>`.
+   4. Run pnpm at the exact version in the build's `package.json` `packageManager`: `npm exec --yes --package=pnpm@<version> -- pnpm <command>`.
+   5. In the build, run in order:
       - `pnpm install --frozen-lockfile`;
       - `node <this repository>\install.mjs <build>`;
       - `pnpm exec tsc --noEmit`;
@@ -74,8 +75,8 @@ On Linux and macOS, steps 3 to 8 are the same with that system's paths. `pnpm in
 
 ## If something fails
 
-- **`tsc` or a test fails in `voiceChannelLog`, `toastNotifications` or `_api/audioPlayer`:** this repository replaces those Equicord files, so an upstream change to them surfaces here. Read upstream's history for the file, port the change into this repository's copy (Equicord moving an author from `EquicordDevs` to `Devs` is a typical case), rebuild, and tell the user what changed.
-- **A patch stops matching after a Discord update:** upstream Equicord usually fixes its own plugins within days. Rebuild on the newer `main` before changing a plugin here.
+- **`tsc` or a test fails on the pinned commit:** check that the build really is at the commit `upstream.mjs` printed. The bundle passed every check there before it was pinned.
+- **A patch stops matching after a Discord update:** upstream Equicord usually fixes its own plugins within days, and the bundle moves to a newer Equicord only through a port. Follow [docs/porting.md](docs/porting.md) before changing a plugin here.
 - **`'pnpm' is not recognized` on Windows:** `cmd.exe` stops resolving commands once `PATH` passes 8191 characters, and `npm exec` adds its own folders on top. Remove duplicate `PATH` entries in the session and rerun.
 - **The injection does not point to the build:** check which `app-*` folder you read; a Discord update can add a newer one mid-run.
 - **`git apply` fails on LastOnlineTracker:** the author's file is pinned to a commit, so check that the download in `install.mjs` succeeded.
@@ -83,6 +84,6 @@ On Linux and macOS, steps 3 to 8 are the same with that system's paths. `pnpm in
 - **Settings are not saving:** Discord was still running when they were written. Close it fully, rerun step 7 and check the time on `settings.json`.
 - **WSL loses its network after GoLiveBypass first turns on:** installing the WireSock driver can reset WSL's mirrored network adapters. Have the user restart the computer.
 
-## After a successful run on a new Equicord commit
+## Moving to a newer upstream
 
-Update the line in `README.md` that names the last Equicord version and commit this bundle passed on.
+`upstream.json` pins the Equicord commit and the GoLiveBypass release this bundle was validated on. Porting to newer ones follows [docs/porting.md](docs/porting.md), which updates the pins.

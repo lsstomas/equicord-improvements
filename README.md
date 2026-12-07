@@ -2,7 +2,7 @@
 
 My custom plugins and settings for [Equicord](https://github.com/Equicord/Equicord), ready to drop into any Equicord source.
 
-The manual plugin bundle was originally built against Equicord 1.15.15.0, commit `00abcbeea`. The full install last passed on Equicord 1.15.20.0, commit `d4c6a3be`. The install guide builds the current official `main` and checks compatibility before applying it.
+[`upstream.json`](upstream.json) pins the Equicord commit and the GoLiveBypass release this bundle was validated on, and the install guide builds that commit. [docs/porting.md](docs/porting.md) is how the bundle moves to newer ones.
 
 ## Plugins
 
@@ -29,13 +29,13 @@ Give your agent this:
 
 > Follow AGENTS.md in https://github.com/lsstomas/equicord-improvements to install these plugins.
 
-[AGENTS.md](AGENTS.md) is the full guide, for installing and for updating to a newer Equicord. The agent builds the current official Equicord with this bundle, runs the type check and the seven regression suites, and changes Discord only if everything passes. Before injecting, it backs up Discord's loader and your Equicord settings, and it restores them if the injection doesn't confirm. Closing Discord ends any call, so the agent asks first. Your existing themes, plugin data and options are kept.
+[AGENTS.md](AGENTS.md) is the full guide, for installing and for updating to a newer Equicord. The agent builds the Equicord commit pinned in `upstream.json` with this bundle, runs the type check and the seven regression suites, and changes Discord only if everything passes. Before injecting, it backs up Discord's loader and your Equicord settings, and it restores them if the injection doesn't confirm. Closing Discord ends any call, so the agent asks first. Your existing themes, plugin data and options are kept.
 
 On Windows, builds and backups live in `%LOCALAPPDATA%\EquicordImprovements`. Discord loads the active build from there, so keep that folder. Equicord's updater stays off for this build; to update, ask the agent to run the guide again.
 
 ### Manual installation
 
-You need an [Equicord source install](https://github.com/Equicord/Equicord), Node.js 22.12 or newer, pnpm and Git.
+You need an [Equicord source install](https://github.com/Equicord/Equicord) at the commit in `upstream.json`, Node.js 22.12 or newer, pnpm and Git. `install.mjs` warns when the source is at another commit.
 
 ```sh
 git clone https://github.com/lsstomas/equicord-improvements
@@ -92,6 +92,8 @@ patches/    The change to LastOnlineTracker
 settings/   My plugin options, without personal data
 tests/      Tests, which run from Equicord's scripts folder
 tools/      Maintainer tools for syncing and privacy checks
+docs/       Porting procedure and the spec for automatic updates
+upstream.json  The Equicord commit and GoLiveBypass release this bundle was validated on
 install.mjs Installs everything into an Equicord source, and turns the bundle on
 AGENTS.md   Install and update guide for AI agents
 ```
@@ -100,7 +102,7 @@ AGENTS.md   Install and update guide for AI agents
 
 Fake modes are controlled from the eye button next to the camera inside a call. It opens a Discord menu with a checkbox and an icon for each mode, and the button stays highlighted while any mode is on. Errors show under the mode in the menu. Screen share shows "Waiting for Discord" until Discord confirms it, and can be cancelled while waiting. Fake Deafen first mutes the real microphone; you can then control it normally. The old microphone, deafen and camera menu entries have been removed.
 
-`src/equicordplugins` replaces ToastNotifications, VoiceChannelLog and AudioPlayerAPI. If Equicord has changed these files since the commit above, those changes are overwritten.
+`src/equicordplugins` replaces ToastNotifications, VoiceChannelLog and AudioPlayerAPI. A port to a newer Equicord brings upstream's fixes to these files into the copies here, following [docs/porting.md](docs/porting.md).
 
 `LastOnlineTracker` has no license file, so only my change is stored here. The installer downloads the author's original and applies the patch.
 
@@ -121,7 +123,7 @@ EQUICORD_SOURCE=path/to/build node tools/sync.mjs
 git config core.hooksPath .githooks
 ```
 
-The hook repeats the privacy check before every push. `node tools/settings.test.mjs` and `node tools/privacy.test.mjs` cover the settings merges and the privacy filter.
+The hook repeats the privacy check before every push and checks `upstream.json`. `node tools/settings.test.mjs`, `node tools/privacy.test.mjs` and `node tools/upstream.test.mjs` cover the settings merges, the privacy filter and the pins.
 
 ## Disclaimer
 

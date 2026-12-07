@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { applySavedSettings, enableBundle } from "./tools/settings.mjs";
+import { readUpstream } from "./tools/upstream.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -31,8 +32,6 @@ const LAST_ONLINE_COMMIT = "493727b2b3d048dd28fe2cab5921117621ac8b92";
 const LAST_ONLINE_URL = `https://raw.githubusercontent.com/k1ng0p/LastOnlineTracker/${LAST_ONLINE_COMMIT}/index.tsx`;
 const LAST_ONLINE_PATH = "src/userplugins/lastOnlineTracker";
 
-const PROTON_HELPER_URL = "https://github.com/bezumiya/GoLiveBypass/releases/download/v2.0.21/proton-confgen-2.0.21-win-x64.exe";
-const PROTON_HELPER_SHA256 = "d25016f174266d74d4a567010d56c1d6db70addf2b68014710241cdf11e445ef";
 const PROTON_HELPER_PATH = "src/userplugins/goLiveBypass/bin/win32-x64";
 
 function getSettingsPath() {
@@ -52,6 +51,18 @@ if (installFiles) {
         process.exit(1);
     }
 
+    // The bundle is only validated on the pinned commit. A manual install may still use another one.
+    const pins = readUpstream(ROOT);
+    let sourceCommit = null;
+    try {
+        sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: SOURCE, stdio: "pipe" }).toString().trim();
+    } catch {
+        // Not a Git checkout, so there is no commit to compare.
+    }
+    if (sourceCommit && sourceCommit !== pins.equicord.commit) {
+        console.warn(`Warning: ${SOURCE} is at ${sourceCommit.slice(0, 8)}, but this bundle was validated on Equicord ${pins.equicord.version}, ${pins.equicord.commit.slice(0, 8)}. Build that commit unless you are porting the bundle to a newer one.`);
+    }
+
     cpSync(join(ROOT, "src"), join(SOURCE, "src"), { recursive: true });
     cpSync(join(ROOT, "tests"), join(SOURCE, "scripts"), { recursive: true });
 
@@ -66,16 +77,17 @@ if (installFiles) {
     writeFileSync(join(SOURCE, LAST_ONLINE_PATH, "index.tsx"), await response.text());
     execFileSync("git", ["apply", "--directory", LAST_ONLINE_PATH, "-p2", join(ROOT, "patches/lastOnlineTracker.patch")], { cwd: SOURCE, stdio: "inherit" });
 
-    // GoLiveBypass needs this prebuilt helper on Windows. It's too large to keep in Git, so it comes from the pinned release.
+    // GoLiveBypass needs this prebuilt helper on Windows. It's too large to keep in Git, so it comes from the release pinned in upstream.json.
     if (platform() === "win32") {
-        const helper = await fetch(PROTON_HELPER_URL);
+        const { url, sha256 } = pins.goLiveBypass.protonHelper;
+        const helper = await fetch(url);
         if (!helper.ok) {
             console.error(`Couldn't download GoLiveBypass's Proton helper: HTTP ${helper.status}`);
             process.exit(1);
         }
 
         const binary = Buffer.from(await helper.arrayBuffer());
-        if (createHash("sha256").update(binary).digest("hex") !== PROTON_HELPER_SHA256) {
+        if (createHash("sha256").update(binary).digest("hex") !== sha256) {
             console.error("GoLiveBypass's Proton helper failed its checksum, so it wasn't installed.");
             process.exit(1);
         }
