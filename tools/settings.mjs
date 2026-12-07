@@ -1,6 +1,8 @@
 // Settings merges used by install.mjs. Kept apart so tools/settings.test.mjs can run them without installing.
+import { readFileSync } from "node:fs";
 
-export const BUNDLE_PLUGINS = ["ActivityTracker", "AudioPlayerAPI", "ClientModDetector", "FakeControls", "FakeDeafen", "FakeMedia", "GoLiveBypass", "LastMessageDate", "LastOnlineTracker", "ToastNotifications", "VoiceChannelFinder", "VoiceChannelLog", "VoiceFakeDetector"];
+// The list lives in JSON so ImprovementsUpdater can read it from a fetched bundle without running this file.
+export const BUNDLE_PLUGINS = JSON.parse(readFileSync(new URL("../settings/bundle-plugins.json", import.meta.url), "utf8"));
 
 // GoLiveBypass keys that describe this machine's tunnel and onboarding, never copied from the saved options.
 const MACHINE_KEYS = ["goLive", "gatewayProxy", "onboardingCompleted", "onboardingSkipped"];

@@ -16,7 +16,7 @@ const SOURCE = resolve(process.env.EQUICORD_SOURCE ?? join(ROOT, "..", "source")
 const SETTINGS = process.env.EQUICORD_SETTINGS ?? join(process.env.APPDATA ?? "", "Equicord", "settings", "settings.json");
 const LOGS = join(homedir(), "Documents", "Equicord Logs");
 
-const USER_PLUGINS = ["activityTracker", "clientModDetector", "fakeControls", "fakeDeafen", "fakeMedia", "goLiveBypass", "lastMessageDate", "voiceChannelFinder", "voiceFakeDetector"];
+const USER_PLUGINS = ["activityTracker", "clientModDetector", "fakeControls", "fakeDeafen", "fakeMedia", "goLiveBypass", "improvementsUpdater", "lastMessageDate", "voiceChannelFinder", "voiceFakeDetector"];
 const EDITED_PLUGINS = ["toastNotifications", "voiceChannelLog"];
 const TESTS = ["benchVoiceChannelLog.mjs", "testActivityTracker.mjs", "testDiscordCompatibility.mjs", "testFakeControls.mjs", "testGoLive.mjs", "testToastVoiceTracking.mjs", "testUserplugins.mjs", "testVoiceChannelHistory.mjs"];
 

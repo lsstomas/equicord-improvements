@@ -733,6 +733,9 @@
             "protonFreeOnly": true,
             "protonAutoPing": true
         },
+        "ImprovementsUpdater": {
+            "enabled": true
+        },
         "GoogleThat": {
             "enabled": false,
             "hyperlink": false

@@ -72,7 +72,7 @@ Every PowerShell script that changed must parse. The scripts are built as string
 In an Equicord worktree at the pinned commit, after `pnpm install --frozen-lockfile` and `node <bundle>/install.mjs <worktree>`:
 
 - `pnpm exec tsc --noEmit`;
-- `node scripts/<test>` for each of the seven suites listed in `AGENTS.md`, step 3;
+- `node scripts/<test>` for each `test*.mjs` in the bundle's `tests` folder;
 - `pnpm build`.
 
 In the bundle: `node tools/check.mjs`, `node tools/upstream.test.mjs`, `node tools/settings.test.mjs` and `node tools/privacy.test.mjs`. A gate that fails gets a fix and another full run. When it still fails, the port stops, and `main` stays as it was.
@@ -93,7 +93,7 @@ Kept local:
 - each upstream change not taken, and why
 
 Windows: what the checklist found, or "no change runs on Windows".
-Checks: type check, 7 suites, build, privacy and pins passed.
+Checks: type check, every suite, build, privacy and pins passed.
 ```
 
 The subject names only the upstreams that moved. A section with nothing to report says so in one line instead of disappearing, so the reader can tell "nothing" from "not checked".

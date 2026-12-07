@@ -41,7 +41,7 @@ Windows paths; elsewhere, keep the same layout in a folder of the user's choice.
       - `pnpm install --frozen-lockfile`;
       - `node <this repository>\install.mjs <build>`;
       - `pnpm exec tsc --noEmit`;
-      - `node scripts\<test>` for each of `testVoiceChannelHistory.mjs`, `testUserplugins.mjs`, `testActivityTracker.mjs`, `testToastVoiceTracking.mjs`, `testGoLive.mjs`, `testDiscordCompatibility.mjs` and `testFakeControls.mjs`;
+      - `node scripts\<test>` for each `test*.mjs` in this repository's `tests` folder;
       - `pnpm build`.
 
    Done when every command passes and `dist\desktop` holds `patcher.js`, `renderer.js`, `preload.js` and `package.json`. A failure ends the run here: see **If something fails**.

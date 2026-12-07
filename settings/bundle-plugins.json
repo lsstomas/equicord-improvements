@@ -1,0 +1,16 @@
+[
+    "ActivityTracker",
+    "AudioPlayerAPI",
+    "ClientModDetector",
+    "FakeControls",
+    "FakeDeafen",
+    "FakeMedia",
+    "GoLiveBypass",
+    "ImprovementsUpdater",
+    "LastMessageDate",
+    "LastOnlineTracker",
+    "ToastNotifications",
+    "VoiceChannelFinder",
+    "VoiceChannelLog",
+    "VoiceFakeDetector"
+]

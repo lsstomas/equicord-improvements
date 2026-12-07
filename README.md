@@ -19,6 +19,7 @@ My custom plugins and settings for [Equicord](https://github.com/Equicord/Equico
 | **VoiceFakeDetector** | [Endcord](https://github.com/Endcord/Endcord), adapted | Marks people shown as muted who are still sending audio |
 | **ClientModDetector** | Original | Marks people who left visible traces of a modified client |
 | **LastMessageDate** | Original | Finds someone's last message in a server, only when you click |
+| **ImprovementsUpdater** | Original | Shows what's new in this bundle, builds it on your PC when you click **Update**, switches Discord to it and goes back to the previous build if something is wrong. Windows only |
 | **LastOnlineTracker** | [LastOnlineTracker](https://github.com/k1ng0p/LastOnlineTracker), modified | Shows when someone went offline, including on their profile |
 
 ## Install
@@ -29,7 +30,7 @@ Give your agent this:
 
 > Follow AGENTS.md in https://github.com/lsstomas/equicord-improvements to install these plugins.
 
-[AGENTS.md](AGENTS.md) is the full guide, for installing and for updating to a newer Equicord. The agent builds the Equicord commit pinned in `upstream.json` with this bundle, runs the type check and the seven regression suites, and changes Discord only if everything passes. Before injecting, it backs up Discord's loader and your Equicord settings, and it restores them if the injection doesn't confirm. Closing Discord ends any call, so the agent asks first. Your existing themes, plugin data and options are kept.
+[AGENTS.md](AGENTS.md) is the full guide, for installing and for updating to a newer Equicord. The agent builds the Equicord commit pinned in `upstream.json` with this bundle, runs the type check and every regression suite, and changes Discord only if everything passes. Before injecting, it backs up Discord's loader and your Equicord settings, and it restores them if the injection doesn't confirm. Closing Discord ends any call, so the agent asks first. Your existing themes, plugin data and options are kept.
 
 On Windows, builds and backups live in `%LOCALAPPDATA%\EquicordImprovements`. Discord loads the active build from there, so keep that folder. Equicord's updater stays off for this build; to update, ask the agent to run the guide again.
 
