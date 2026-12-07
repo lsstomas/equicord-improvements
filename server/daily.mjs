@@ -297,8 +297,9 @@ async function main() {
 
     const body = existsSync(join(candidate, ".port", "commit-message.txt")) ? readFileSync(join(candidate, ".port", "commit-message.txt"), "utf8").trim() : verdict.summary;
     const message = `${commitSubject(port)}\n\n${body}\n`;
-    await git(candidate, ["add", "-A", "--", ".", ":!.port"]);
-    await git(candidate, ["-c", "user.name=equicord-improvements job", "-c", "user.email=job@equicord-improvements.invalid", "commit", "--quiet", "-F", "-"], { input: message });
+    // .port/ is in .gitignore, so the agent's scratch stays out of the commit.
+    await git(candidate, ["add", "-A"], { step: "Publish" });
+    await git(candidate, ["-c", "user.name=equicord-improvements job", "-c", "user.email=job@equicord-improvements.invalid", "commit", "--quiet", "-F", "-"], { input: message, step: "Publish" });
     const commit = await git(candidate, ["rev-parse", "HEAD"]);
     writeFileSync(join(runDir, "commit-message.txt"), message);
 
