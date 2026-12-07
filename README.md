@@ -30,9 +30,13 @@ Give your agent this:
 
 > Follow AGENTS.md in https://github.com/lsstomas/equicord-improvements to install these plugins.
 
-[AGENTS.md](AGENTS.md) is the full guide, for installing and for updating to a newer Equicord. The agent builds the Equicord commit pinned in `upstream.json` with this bundle, runs the type check and every regression suite, and changes Discord only if everything passes. Before injecting, it backs up Discord's loader and your Equicord settings, and it restores them if the injection doesn't confirm. Closing Discord ends any call, so the agent asks first. Your existing themes, plugin data and options are kept.
+[AGENTS.md](AGENTS.md) is the full guide, for installing and for repairing an install. The agent builds the Equicord commit pinned in `upstream.json` with this bundle, runs the type check and every regression suite, and changes Discord only if everything passes. Before injecting, it backs up Discord's loader and your Equicord settings, and it restores them if the injection doesn't confirm. Closing Discord ends any call, so the agent asks first. Your existing themes, plugin data and options are kept.
 
-On Windows, builds and backups live in `%LOCALAPPDATA%\EquicordImprovements`. Discord loads the active build from there, so keep that folder. Equicord's updater stays off for this build; to update, ask the agent to run the guide again.
+On Windows, builds and backups live in `%LOCALAPPDATA%\EquicordImprovements`. Discord loads the active build from there, so keep that folder.
+
+### Updating
+
+A job on a server ports every new Equicord commit and GoLiveBypass release into this repository once a day, after an AI review and every check ([server/](server/README.md)). On Windows, **ImprovementsUpdater** shows what's new in Discord's settings and updates on your click: it builds the new version in the background, switches Discord to it after a restart and can go back to the previous build. Equicord's own updater is built out, because it would replace these builds.
 
 ### Manual installation
 
@@ -92,7 +96,8 @@ src/        Mirrors Equicord's src folder, so it can be copied straight over
 patches/    The change to LastOnlineTracker
 settings/   My plugin options, without personal data
 tests/      Tests, which run from Equicord's scripts folder
-tools/      Maintainer tools for syncing and privacy checks
+tools/      Maintainer tools for syncing, privacy checks, pins and build records
+server/     The daily job that ports upstream updates
 docs/       Porting procedure and the spec for automatic updates
 upstream.json  The Equicord commit and GoLiveBypass release this bundle was validated on
 install.mjs Installs everything into an Equicord source, and turns the bundle on

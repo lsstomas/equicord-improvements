@@ -159,7 +159,7 @@ async function gates(candidate, equicordCommit) {
         if (marked.length) throw new GateFailed("Conflict markers", `Unresolved conflicts in:\n${marked.join("\n")}`);
 
         await run("node", ["tools/upstream.mjs"], { cwd: candidate, step: "Pins", quiet: true });
-        const bundleTests = ["tools/upstream.test.mjs", "tools/settings.test.mjs", "tools/privacy.test.mjs", "server/decide.test.mjs"];
+        const bundleTests = ["tools/upstream.test.mjs", "tools/settings.test.mjs", "tools/privacy.test.mjs", "tools/record.test.mjs", "server/decide.test.mjs"];
         for (const test of bundleTests.filter(test => existsSync(join(candidate, test)))) {
             await run("node", [test], { cwd: candidate, step: `Bundle test ${test}` });
         }
