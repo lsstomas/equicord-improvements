@@ -94,8 +94,9 @@ function equilotlStub(target) {
     assert.equal(buildOfTarget("C:\\m\\builds\\abc\\dist\\desktop"), "C:\\m\\builds\\abc");
     assert.equal(buildOfTarget("C:\\m\\builds\\abc\\dist\\desktop\\patcher.js"), "C:\\m\\builds\\abc");
     assert.equal(buildOfTarget("D:\\Equicord\\equicord.asar"), null);
-    assert.equal(retarget("/m/builds/a/dist/desktop/patcher.js", "/m/builds/b"), "/m/builds/b/dist/desktop/patcher.js");
-    assert.equal(retarget("/m/builds/a/dist/desktop", "/m/builds/b"), "/m/builds/b/dist/desktop");
+    const next = join(temp, "builds", "b");
+    assert.equal(retarget(join(temp, "builds", "a", "dist", "desktop", "patcher.js"), next), join(next, "dist", "desktop", "patcher.js"));
+    assert.equal(retarget(join(temp, "builds", "a", "dist", "desktop"), next), join(next, "dist", "desktop"));
 }
 
 function discordInstall(loaderTarget, { form = "asar", siblings = [] } = {}) {
