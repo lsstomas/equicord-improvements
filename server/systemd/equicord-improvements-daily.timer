@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily equicord-improvements port
+
+[Timer]
+OnCalendar=*-*-* 06:00:00 UTC
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

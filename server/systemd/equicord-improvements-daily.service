@@ -1,0 +1,16 @@
+[Unit]
+Description=Port upstream Equicord and GoLiveBypass updates into equicord-improvements
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.local/share/fnm/aliases/default/bin:/usr/local/bin:/usr/bin:/bin
+# The job runs the version of itself on main, so a port that changes the job takes effect the next day.
+ExecStartPre=/usr/bin/git -C %h/.local/share/equicord-improvements-job/repo fetch --quiet origin main
+ExecStartPre=/usr/bin/git -C %h/.local/share/equicord-improvements-job/repo checkout --quiet --detach --force origin/main
+# flock: one run at a time, even when started by hand during the timer's run.
+ExecStart=/usr/bin/flock --nonblock %h/.local/share/equicord-improvements-job/run.lock node %h/.local/share/equicord-improvements-job/repo/server/daily.mjs
+TimeoutStartSec=5h
+Nice=10
+IOSchedulingClass=idle

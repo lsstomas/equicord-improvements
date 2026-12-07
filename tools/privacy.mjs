@@ -49,7 +49,7 @@ const SECRET_PATTERNS = [
 ];
 
 const FORBIDDEN_FILE = /(\.jsonl|\.log|\.private\.json|equicord-all-backup.*)$/;
-const SKIPPED = new Set([".git", "node_modules", "LICENSE", "privacy.mjs", "privacy.test.mjs"]);
+const SKIPPED = new Set([".git", ".port", "node_modules", "LICENSE", "privacy.mjs", "privacy.test.mjs"]);
 
 function listFiles(directory) {
     return readdirSync(directory).flatMap(name => {
