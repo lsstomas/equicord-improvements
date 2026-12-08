@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Variant A: tabs and version track</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
+<style>
+body{margin:0}
+@keyframes mIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes bIn{from{opacity:0}to{opacity:1}}
+@keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.m-in{animation:mIn .22s cubic-bezier(.2,.9,.3,1.15)}
+.b-in{animation:bIn .2s ease-out}
+.up{animation:up .18s ease-out both}
+.bar{transition:width .45s cubic-bezier(.4,0,.2,1)}
+.tab{transition:color .15s,border-color .15s}
+.tab:hover,.ib:hover{color:#f2f3f5 !important}
+.bp:hover{background:#4752c4 !important}
+.bs:hover{background:rgb(255 255 255 / 14%) !important}
+button:focus-visible{outline:2px solid #00a8fc;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+</style>
+</helmet>
+<div style="width: 1120px; height: 780px; position: relative; overflow: hidden; background: #313338; font-family: 'Noto Sans', system-ui, sans-serif; color: #dbdee1; font-size: 14px">
+  <div style="height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid rgb(0 0 0 / 30%); background: #313338">
+    <span style="color: #80848e; font-size: 22px">#</span>
+    <span style="font-weight: 600; color: #f2f3f5">general</span>
+    <div style="flex-grow: 1"></div>
+    <button class="ib" aria-label="GoLiveBypass: connected" style="width: 32px; height: 32px; border: 0; background: none; color: #b5bac1; display: grid; place-items: center; cursor: pointer">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+    </button>
+    <button class="ib" aria-label="{{ iconLabel }}" onClick="{{ toggle }}" style="{{ iconStyle }}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6"></path><path d="M4 12A8 8 0 0 1 17.7 6.4"></path><path d="M18 2.5v4h-4"></path><path d="M6 21.5v-4h4"></path></svg>
+      <sc-if value="{{ badge }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: 4px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: #f23f43; box-shadow: 0 0 0 3px #313338"></span></sc-if>
+    </button>
+    <button class="ib" aria-label="Inbox" style="width: 32px; height: 32px; border: 0; background: none; color: #b5bac1; display: grid; place-items: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"></path><path d="M5 5h14l1 8v6H4v-6z"></path></svg>
+    </button>
+  </div>
+  <div style="padding: 24px 72px; display: flex; flex-direction: column; gap: 18px; opacity: .55">
+    <div><b style="color: #f2f3f5">Isaque</b> <span style="color: #949ba4; font-size: 12px">Today at 14:02</span><div>bora call hoje?</div></div>
+    <div><b style="color: #f2f3f5">Luis</b> <span style="color: #949ba4; font-size: 12px">Today at 14:05</span><div>bora, 21h</div></div>
+  </div>
+
+  <sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+    <div class="b-in" style="position: absolute; inset: 0; background: rgb(0 0 0 / 70%); display: grid; place-items: center">
+      <div class="m-in" role="dialog" aria-label="Improvements Updater" style="width: 620px; background: #313338; border-radius: 12px; box-shadow: 0 16px 48px rgb(0 0 0 / 50%); overflow: hidden; display: flex; flex-direction: column">
+        <div style="height: 3px; background: rgb(255 255 255 / 6%)"><div class="bar" style="{{ barStyle }}"></div></div>
+        <div style="padding: 20px 20px 0; display: flex; align-items: flex-start; gap: 12px">
+          <div style="flex-grow: 1">
+            <h2 style="margin: 0; font-size: 20px; font-weight: 700; color: #f2f3f5">Improvements Updater</h2>
+            <div style="margin-top: 2px; color: #949ba4; font-size: 13px">{{ subtitle }}</div>
+          </div>
+          <button class="ib" aria-label="Close" onClick="{{ toggle }}" style="width: 32px; height: 32px; border: 0; background: none; color: #b5bac1; cursor: pointer; display: grid; place-items: center">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div role="tablist" style="display: flex; gap: 24px; padding: 0 20px; margin-top: 14px; border-bottom: 1px solid rgb(255 255 255 / 8%)">
+          <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+            <button class="tab" role="tab" aria-selected="{{ t.active }}" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}<sc-if value="{{ t.dot }}" hint-placeholder-val="{{ false }}"><span style="width: 7px; height: 7px; border-radius: 50%; background: #f23f43"></span></sc-if></button>
+          </sc-for>
+        </div>
+
+        <div style="padding: 20px; min-height: 340px; display: flex; flex-direction: column; gap: 16px">
+          <sc-if value="{{ isProject }}" hint-placeholder-val="{{ true }}">
+            <div class="up" style="display: flex; flex-direction: column; gap: 16px">
+              <div style="display: grid; grid-template-columns: 1fr 28px 1fr 28px 1fr; align-items: stretch">
+                <sc-for list="{{ track }}" as="c" hint-placeholder-count="3">
+                  <sc-if value="{{ c.arrow }}" hint-placeholder-val="{{ false }}">
+                    <div style="display: grid; place-items: center; color: {{ c.arrowColor }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></div>
+                  </sc-if>
+                  <sc-if value="{{ c.card }}" hint-placeholder-val="{{ true }}">
+                    <div style="{{ c.style }}">
+                      <div style="font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #949ba4">{{ c.label }}</div>
+                      <div style="font-size: 20px; font-weight: 700; color: #f2f3f5; margin-top: 6px">{{ c.ver }}</div>
+                      <div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #949ba4; margin-top: 2px">{{ c.sub }}</div>
+                      <div style="margin-top: 10px; display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; {{ c.badge }}">{{ c.state }}</div>
+                    </div>
+                  </sc-if>
+                </sc-for>
+              </div>
+
+              <sc-if value="{{ hasJob }}" hint-placeholder-val="{{ false }}">
+                <div class="up" style="background: rgb(255 255 255 / 3%); border: 1px solid rgb(255 255 255 / 8%); border-radius: 8px; padding: 14px 16px">
+                  <div style="display: flex; justify-content: space-between; color: #f2f3f5; font-weight: 600">{{ jobTitle }}<span style="color: #949ba4; font-weight: 500; font-size: 13px">{{ jobWhere }}</span></div>
+                  <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px">
+                    <sc-for list="{{ steps }}" as="s" hint-placeholder-count="5">
+                      <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; {{ s.row }}"><span style="{{ s.dot }}"></span>{{ s.label }}</div>
+                    </sc-for>
+                  </div>
+                </div>
+              </sc-if>
+              <sc-if value="{{ noJob }}" hint-placeholder-val="{{ true }}">
+                <div style="background: rgb(255 255 255 / 3%); border: 1px solid rgb(255 255 255 / 8%); border-radius: 8px; padding: 14px 16px">
+                  <div style="color: #f2f3f5; font-weight: 600">{{ note.title }}</div>
+                  <div style="margin-top: 6px; color: #b5bac1; font-size: 13px; line-height: 1.5">{{ note.body }}</div>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ isBuilds }}" hint-placeholder-val="{{ false }}">
+            <div class="up" style="display: flex; flex-direction: column; gap: 8px">
+              <div style="color: #949ba4; font-size: 13px">Up to three builds stay on this PC. Switching restarts Discord on the build you pick.</div>
+              <sc-for list="{{ builds }}" as="b" hint-placeholder-count="3">
+                <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 8px; background: rgb(255 255 255 / 3%); border: 1px solid rgb(255 255 255 / 8%)">
+                  <div style="flex-grow: 1">
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #f2f3f5">{{ b.id }}</div>
+                    <div style="font-size: 12px; color: #949ba4; margin-top: 2px">Equicord {{ b.eq }} · GoLiveBypass {{ b.glb }} · {{ b.when }}</div>
+                  </div>
+                  <sc-if value="{{ b.running }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgb(35 165 90 / 16%); color: #3ec97a">Running</span></sc-if>
+                  <sc-if value="{{ b.canSwitch }}" hint-placeholder-val="{{ true }}"><button class="bs" onClick="{{ b.ask }}" style="height: 32px; padding: 0 14px; border: 0; border-radius: 6px; background: rgb(255 255 255 / 8%); color: #f2f3f5; font: inherit; font-weight: 500; cursor: pointer">Switch to this build</button></sc-if>
+                </div>
+              </sc-for>
+              <sc-if value="{{ confirming }}" hint-placeholder-val="{{ false }}">
+                <div class="up" style="margin-top: 4px; padding: 12px 14px; border-radius: 8px; background: rgb(240 178 50 / 10%); border: 1px solid rgb(240 178 50 / 35%); display: flex; align-items: center; gap: 12px">
+                  <div style="flex-grow: 1; font-size: 13px">Discord restarts on <b style="font-family: 'JetBrains Mono', monospace; font-weight: 500">{{ confirmId }}</b>. Leave any call first.</div>
+                  <button class="bs" onClick="{{ cancelSwitch }}" style="height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: #f2f3f5; font: inherit; cursor: pointer">Cancel</button>
+                  <button class="bp" onClick="{{ doSwitch }}" style="height: 32px; padding: 0 14px; border: 0; border-radius: 6px; background: #5865f2; color: #fff; font: inherit; font-weight: 600; cursor: pointer">Switch and restart</button>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+
+        <div style="padding: 16px 20px; background: #2b2d31; display: flex; align-items: center; gap: 12px">
+          <button class="bs" onClick="{{ check }}" disabled="{{ checking }}" style="height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: rgb(255 255 255 / 8%); color: #f2f3f5; font: inherit; font-weight: 500; cursor: pointer">{{ checkLabel }}</button>
+          <span style="color: #949ba4; font-size: 12px">{{ checkedAt }}</span>
+          <div style="flex-grow: 1"></div>
+          <button class="bp" onClick="{{ primary.run }}" disabled="{{ primary.off }}" style="{{ primary.style }}">{{ primary.label }}</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","options":["updateOnMain","newUpstream","allCurrent"],"default":"updateOnMain"},"$preview":{"width":1120,"height":780}}'>
+class Component extends DCLogic {
+  base(s) {
+    const eqNew = { ver: '1.15.21.0', sub: 'd4e64e00' }, eqOld = { ver: '1.15.20.0', sub: 'd4c6a3be' };
+    const glb = { ver: 'v2.0.21', sub: 'stable release' }, glbNew = { ver: 'v2.0.22', sub: 'stable release' };
+    const oldBuilds = [{ id: 'd4c6a3be-1652aeed', eq: '1.15.20.0', glb: 'v2.0.21', when: 'Dec 7, 22:35' }, { id: 'd4c6a3be-947531ac', eq: '1.15.20.0', glb: 'v2.0.13', when: 'Dec 6, 19:02' }];
+    const newBuilds = [{ id: 'd4e64e00-9360287a', eq: '1.15.21.0', glb: 'v2.0.21', when: 'Dec 8, 09:14' }].concat(oldBuilds);
+    if (s === 'newUpstream') return { eq: { up: eqNew, main: eqNew, run: eqNew }, glb: { up: glbNew, main: glb, run: glb }, builds: newBuilds, running: newBuilds[0].id };
+    if (s === 'allCurrent') return { eq: { up: eqNew, main: eqNew, run: eqNew }, glb: { up: glb, main: glb, run: glb }, builds: newBuilds, running: newBuilds[0].id };
+    return { eq: { up: eqNew, main: eqNew, run: eqOld }, glb: { up: glb, main: glb, run: glb }, builds: oldBuilds, running: oldBuilds[0].id };
+  }
+  st() {
+    const scen = this.props.scenario ?? 'updateOnMain';
+    const s = this.state || {};
+    if (s.scen === scen) return s;
+    return { scen, data: this.base(scen), open: true, tab: 'eq', checkedAt: 'Checked 2 min ago' };
+  }
+  put(p) { this.setState(Object.assign({}, this.st(), p)); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  run(kind, proj, labels, done) {
+    const go = (i) => {
+      this.put({ job: { kind, proj, labels, i } });
+      if (i < labels.length) this.t = setTimeout(() => go(i + 1), 850);
+      else { this.t = setTimeout(() => { done(); }, 300); }
+    };
+    go(0);
+  }
+  renderVals() {
+    const s = this.st(), d = s.data, tab = s.tab;
+    const same = (a, b) => a.ver === b.ver;
+    const need = (k) => ({ impl: !same(d[k].up, d[k].main), upd: !same(d[k].main, d[k].run) });
+    const pending = need('eq').impl || need('eq').upd || need('glb').impl || need('glb').upd || s.ready;
+    const names = { eq: 'Equicord', glb: 'GoLiveBypass', builds: 'Builds' };
+    const tabs = ['eq', 'glb', 'builds'].map((k) => ({
+      label: names[k], active: k === tab, dot: k !== 'builds' && (need(k).impl || need(k).upd),
+      pick: () => this.put({ tab: k, confirm: null }),
+      style: 'display:flex;align-items:center;gap:6px;height:40px;padding:0;border:0;border-bottom:2px solid ' + (k === tab ? '#5865f2' : 'transparent') + ';background:none;font:inherit;font-weight:600;cursor:pointer;color:' + (k === tab ? '#f2f3f5' : '#949ba4'),
+    }));
+    const proj = tab === 'builds' ? 'eq' : tab, p = d[proj], n = need(proj);
+    const badge = (bg, fg) => 'background:' + bg + ';color:' + fg;
+    const card = (label, v, state, b, edge) => ({ card: true, label, ver: v.ver, sub: v.sub, state, badge: b, style: 'display:flex;flex-direction:column;padding:14px;border-radius:8px;background:rgb(255 255 255 / 3%);border:1px solid ' + edge });
+    const arrow = (on) => ({ arrow: true, arrowColor: on ? '#f0b232' : '#4e5058' });
+    const track = [
+      card(proj === 'eq' ? 'Equicord upstream' : 'Latest release', p.up, 'Source', badge('rgb(255 255 255 / 8%)', '#b5bac1'), 'rgb(255 255 255 / 8%)'),
+      arrow(n.impl),
+      card('Your main', p.main, n.impl ? 'Behind upstream' : 'Ported', n.impl ? badge('rgb(240 178 50 / 16%)', '#f0b232') : badge('rgb(35 165 90 / 16%)', '#3ec97a'), n.impl ? 'rgb(240 178 50 / 40%)' : 'rgb(255 255 255 / 8%)'),
+      arrow(n.upd),
+      card('This PC', p.run, n.upd ? 'Update ready' : 'Current', n.upd ? badge('rgb(88 101 242 / 22%)', '#a5adff') : badge('rgb(35 165 90 / 16%)', '#3ec97a'), n.upd ? 'rgb(88 101 242 / 55%)' : 'rgb(255 255 255 / 8%)'),
+    ];
+    let note;
+    if (s.ready) note = { title: 'New build is ready', body: 'Restart Discord to start using it. The build you run now stays in Builds, so you can go back.' };
+    else if (n.impl) note = { title: names[proj] + ' ' + p.up.ver + ' is not on your main yet', body: 'Implement asks Neon on luis-vps to port it, run every check and publish to main. It takes about 5 minutes and you can close this window meanwhile.' };
+    else if (n.upd) note = { title: 'What changed in ' + p.main.ver, body: 'Upstream wrapped plugin renders in ErrorBoundary and fixed patches in Decor, FakeProfileThemes and StickerPaste. Nothing in your bundle needed porting, and nothing that runs on Windows changed. Checks: type check, 8 suites, build.' };
+    else note = { title: 'Nothing new', body: names[proj] + ' ' + p.run.ver + ' runs on this PC and matches your main and upstream.' };
+    const job = s.job;
+    const steps = job ? job.labels.map((l, i) => ({ label: l, row: i < job.i ? 'color:#b5bac1' : i === job.i ? 'color:#f2f3f5;font-weight:600' : 'color:#6d6f78', dot: 'width:10px;height:10px;border-radius:50%;flex:none;' + (i < job.i ? 'background:#23a55a' : i === job.i ? 'background:#5865f2;box-shadow:0 0 0 4px rgb(88 101 242 / 25%)' : 'border:2px solid #4e5058;box-sizing:border-box') })) : [];
+    const pct = job ? Math.round((job.i / job.labels.length) * 100) : 0;
+    const implement = () => this.run('implement', proj, ['Connect to luis-vps', 'Fetch ' + names[proj] + ' ' + p.up.ver, 'Neon ports and reviews the change', 'Type check, 8 suites, build', 'Publish to main'], () => {
+      const nd = JSON.parse(JSON.stringify(this.st().data)); nd[proj].main = nd[proj].up; this.put({ data: nd, job: null });
+    });
+    const update = () => this.run('update', proj, ['Fetch your main', 'Install dependencies', 'Type check', 'Run 8 test suites', 'Build', 'Point Discord to the new build'], () => {
+      const nd = JSON.parse(JSON.stringify(this.st().data));
+      const id = 'd4e64e00-' + (nd.glb.main.ver === 'v2.0.22' ? '7c1e04b9' : '9360287a');
+      nd.builds = [{ id, eq: nd.eq.main.ver, glb: nd.glb.main.ver, when: 'Just now', fresh: true }].concat(nd.builds.filter((b) => b.id !== id)).slice(0, 3);
+      this.put({ data: nd, job: null, ready: id });
+    });
+    const restart = () => {
+      const nd = JSON.parse(JSON.stringify(this.st().data)); const b = nd.builds.find((x) => x.id === s.ready);
+      nd.running = s.ready; nd.eq.run = { ver: b.eq, sub: b.id.slice(0, 8) }; nd.glb.run = { ver: b.glb, sub: 'stable release' };
+      this.put({ data: nd, ready: null, open: false });
+    };
+    let primary;
+    const P = 'height:38px;padding:0 18px;border:0;border-radius:8px;font:inherit;font-weight:600;';
+    if (job) primary = { label: job.kind === 'implement' ? 'Implementing…' : 'Building…', off: true, run: null, style: P + 'background:#5865f2;color:#fff;opacity:.6' };
+    else if (s.ready) primary = { label: 'Restart Discord', off: false, run: restart, style: P + 'background:#5865f2;color:#fff;cursor:pointer' };
+    else if (tab !== 'builds' && n.impl) primary = { label: 'Implement ' + p.up.ver, off: false, run: implement, style: P + 'background:#5865f2;color:#fff;cursor:pointer' };
+    else if (tab !== 'builds' && n.upd) primary = { label: 'Update to ' + p.main.ver, off: false, run: update, style: P + 'background:#5865f2;color:#fff;cursor:pointer' };
+    else primary = { label: 'Up to date', off: true, run: null, style: P + 'background:rgb(255 255 255 / 6%);color:#6d6f78' };
+    const builds = d.builds.map((b) => ({ ...b, running: b.id === d.running, canSwitch: b.id !== d.running && !job, ask: () => this.put({ confirm: b.id }) }));
+    return {
+      open: !!s.open, toggle: () => this.put({ open: !s.open }), badge: !!pending,
+      iconLabel: pending ? 'Improvements Updater: update available' : 'Improvements Updater: up to date',
+      iconStyle: 'position:relative;width:32px;height:32px;border:0;border-radius:6px;display:grid;place-items:center;cursor:pointer;' + (s.open ? 'background:rgb(255 255 255 / 8%);color:#f2f3f5' : 'background:none;color:#b5bac1'),
+      subtitle: 'Running Equicord ' + d.eq.run.ver + ' with GoLiveBypass ' + d.glb.run.ver,
+      tabs, isProject: tab !== 'builds', isBuilds: tab === 'builds', track, note,
+      hasJob: !!job, noJob: !job, steps, jobTitle: job ? (job.kind === 'implement' ? 'Implementing on luis-vps' : 'Building on this PC') : '', jobWhere: job ? 'Step ' + Math.min(job.i + 1, job.labels.length) + ' of ' + job.labels.length : '',
+      barStyle: 'height:3px;background:#5865f2;width:' + (job ? pct : 0) + '%',
+      checking: !!s.checking, checkLabel: s.checking ? 'Checking…' : 'Check for updates', checkedAt: s.checking ? 'Asking GitHub…' : s.checkedAt,
+      check: () => { this.put({ checking: true }); this.t = setTimeout(() => this.put({ checking: false, checkedAt: 'Checked just now' }), 1100); },
+      primary, builds, confirming: !!s.confirm, confirmId: s.confirm || '',
+      cancelSwitch: () => this.put({ confirm: null }),
+      doSwitch: () => { const b = d.builds.find((x) => x.id === s.confirm); const nd = JSON.parse(JSON.stringify(d)); nd.running = b.id; nd.eq.run = { ver: b.eq, sub: b.id.slice(0, 8) }; nd.glb.run = { ver: b.glb, sub: 'stable release' }; this.put({ data: nd, confirm: null, open: false }); },
+    };
+  }
+}
+</script>
+</body>
+</html>

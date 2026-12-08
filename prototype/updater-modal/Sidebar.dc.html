@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Variant B: side menu and overview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
+<style>
+body{margin:0}
+@keyframes mIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes bIn{from{opacity:0}to{opacity:1}}
+@keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.m-in{animation:mIn .22s cubic-bezier(.2,.9,.3,1.15)}
+.b-in{animation:bIn .2s ease-out}
+.up{animation:up .18s ease-out both}
+.bar{transition:width .45s cubic-bezier(.4,0,.2,1)}
+.nav:hover{background:rgb(255 255 255 / 6%) !important;color:#f2f3f5 !important}
+.ib:hover{color:#f2f3f5 !important}
+.bp:hover{background:#4752c4 !important}
+.bs:hover{background:rgb(255 255 255 / 14%) !important}
+button:focus-visible{outline:2px solid #00a8fc;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+</style>
+</helmet>
+<div style="width: 1120px; height: 780px; position: relative; overflow: hidden; background: #313338; font-family: 'Noto Sans', system-ui, sans-serif; color: #dbdee1; font-size: 14px">
+  <div style="height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid rgb(0 0 0 / 30%)">
+    <span style="color: #80848e; font-size: 22px">#</span>
+    <span style="font-weight: 600; color: #f2f3f5">general</span>
+    <div style="flex-grow: 1"></div>
+    <button class="ib" aria-label="GoLiveBypass: connected" style="width: 32px; height: 32px; border: 0; background: none; color: #b5bac1; display: grid; place-items: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+    </button>
+    <button class="ib" aria-label="{{ iconLabel }}" onClick="{{ toggle }}" style="{{ iconStyle }}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6"></path><path d="M4 12A8 8 0 0 1 17.7 6.4"></path><path d="M18 2.5v4h-4"></path><path d="M6 21.5v-4h4"></path></svg>
+      <sc-if value="{{ badge }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: 4px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: #f23f43; box-shadow: 0 0 0 3px #313338"></span></sc-if>
+    </button>
+  </div>
+  <div style="padding: 24px 72px; display: flex; flex-direction: column; gap: 18px; opacity: .55">
+    <div><b style="color: #f2f3f5">Isaque</b> <span style="color: #949ba4; font-size: 12px">Today at 14:02</span><div>bora call hoje?</div></div>
+  </div>
+
+  <sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+    <div class="b-in" style="position: absolute; inset: 0; background: rgb(0 0 0 / 70%); display: grid; place-items: center">
+      <div class="m-in" role="dialog" aria-label="Improvements Updater" style="width: 780px; height: 520px; background: #313338; border-radius: 12px; box-shadow: 0 16px 48px rgb(0 0 0 / 50%); overflow: hidden; display: flex">
+        <nav style="width: 210px; flex: none; background: #2b2d31; padding: 20px 10px; display: flex; flex-direction: column; gap: 2px">
+          <div style="padding: 0 10px 10px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #949ba4">Improvements</div>
+          <sc-for list="{{ nav }}" as="n" hint-placeholder-count="4">
+            <button class="nav" onClick="{{ n.pick }}" aria-current="{{ n.current }}" style="{{ n.style }}">
+              <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px">{{ n.label }}<sc-if value="{{ n.dot }}" hint-placeholder-val="{{ false }}"><span style="width: 8px; height: 8px; border-radius: 50%; background: #f23f43"></span></sc-if></span>
+              <span style="font-size: 12px; font-weight: 400; color: #949ba4">{{ n.hint }}</span>
+            </button>
+          </sc-for>
+          <div style="flex-grow: 1"></div>
+          <button class="bs" onClick="{{ check }}" disabled="{{ checking }}" style="height: 34px; margin: 0 4px; border: 0; border-radius: 6px; background: rgb(255 255 255 / 8%); color: #f2f3f5; font: inherit; font-weight: 500; cursor: pointer">{{ checkLabel }}</button>
+          <div style="padding: 6px 10px 0; font-size: 12px; color: #949ba4; text-align: center">{{ checkedAt }}</div>
+        </nav>
+
+        <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; position: relative">
+          <div style="height: 3px; background: transparent"><div class="bar" style="{{ barStyle }}"></div></div>
+          <button class="ib" aria-label="Close" onClick="{{ toggle }}" style="position: absolute; right: 14px; top: 14px; width: 32px; height: 32px; border: 0; background: none; color: #b5bac1; cursor: pointer; display: grid; place-items: center">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+
+          <sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
+            <div class="up" style="padding: 28px 32px; display: flex; flex-direction: column; gap: 22px">
+              <div>
+                <div style="font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: {{ hero.color }}">{{ hero.kicker }}</div>
+                <h2 style="margin: 6px 0 0; font-size: 26px; line-height: 1.2; font-weight: 700; color: #f2f3f5">{{ hero.title }}</h2>
+                <p style="margin: 8px 0 0; color: #b5bac1; line-height: 1.5; max-width: 470px">{{ hero.body }}</p>
+              </div>
+              <sc-if value="{{ hasJob }}" hint-placeholder-val="{{ false }}">
+                <div style="max-width: 470px">
+                  <div style="height: 6px; border-radius: 3px; background: rgb(255 255 255 / 8%); overflow: hidden"><div class="bar" style="{{ jobBar }}"></div></div>
+                  <div style="margin-top: 8px; display: flex; justify-content: space-between; font-size: 13px; color: #b5bac1">{{ jobStep }}<span style="color: #949ba4">{{ jobCount }}</span></div>
+                </div>
+              </sc-if>
+              <div style="display: flex; gap: 10px">
+                <button class="bp" onClick="{{ primary.run }}" disabled="{{ primary.off }}" style="{{ primary.style }}">{{ primary.label }}</button>
+              </div>
+              <table style="border-collapse: collapse; width: 100%; font-size: 13px">
+                <thead><tr style="color: #949ba4; text-align: left"><th style="font-weight: 600; padding: 8px 0; border-bottom: 1px solid rgb(255 255 255 / 8%)"></th><th style="font-weight: 600; padding: 8px 0; border-bottom: 1px solid rgb(255 255 255 / 8%)">This PC</th><th style="font-weight: 600; padding: 8px 0; border-bottom: 1px solid rgb(255 255 255 / 8%)">Your main</th><th style="font-weight: 600; padding: 8px 0; border-bottom: 1px solid rgb(255 255 255 / 8%)">Upstream</th></tr></thead>
+                <tbody>
+                  <sc-for list="{{ rows }}" as="r" hint-placeholder-count="2">
+                    <tr><td style="padding: 12px 0; color: #f2f3f5; font-weight: 600; border-bottom: 1px solid rgb(255 255 255 / 6%)">{{ r.name }}</td><td style="padding: 12px 0; border-bottom: 1px solid rgb(255 255 255 / 6%); {{ r.runStyle }}">{{ r.run }}</td><td style="padding: 12px 0; border-bottom: 1px solid rgb(255 255 255 / 6%); {{ r.mainStyle }}">{{ r.main }}</td><td style="padding: 12px 0; border-bottom: 1px solid rgb(255 255 255 / 6%); color: #dbdee1">{{ r.up }}</td></tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ isProject }}" hint-placeholder-val="{{ false }}">
+            <div class="up" style="padding: 28px 32px; display: flex; flex-direction: column; gap: 18px; overflow: auto">
+              <h2 style="margin: 0; font-size: 20px; font-weight: 700; color: #f2f3f5">{{ proj.name }}</h2>
+              <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+                <sc-for list="{{ proj.cells }}" as="c" hint-placeholder-count="3">
+                  <div style="padding: 12px; border-radius: 8px; background: rgb(255 255 255 / 3%); border: 1px solid rgb(255 255 255 / 8%)">
+                    <div style="font-size: 12px; color: #949ba4">{{ c.label }}</div>
+                    <div style="margin-top: 4px; font-size: 17px; font-weight: 700; color: {{ c.color }}">{{ c.ver }}</div>
+                  </div>
+                </sc-for>
+              </div>
+              <div>
+                <div style="font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #949ba4">{{ proj.logTitle }}</div>
+                <div style="margin-top: 8px; display: flex; flex-direction: column">
+                  <sc-for list="{{ proj.log }}" as="l" hint-placeholder-count="2">
+                    <div style="padding: 10px 0; border-bottom: 1px solid rgb(255 255 255 / 6%)">
+                      <div style="display: flex; gap: 10px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #949ba4">{{ l.sha }}</span><span style="color: #f2f3f5; font-weight: 600">{{ l.title }}</span></div>
+                      <div style="margin-top: 4px; color: #b5bac1; font-size: 13px; line-height: 1.5">{{ l.body }}</div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ isBuilds }}" hint-placeholder-val="{{ false }}">
+            <div class="up" style="padding: 28px 32px; display: flex; flex-direction: column; gap: 14px">
+              <h2 style="margin: 0; font-size: 20px; font-weight: 700; color: #f2f3f5">Builds on this PC</h2>
+              <div role="radiogroup" aria-label="Builds" style="display: flex; flex-direction: column; gap: 8px">
+                <sc-for list="{{ builds }}" as="b" hint-placeholder-count="3">
+                  <button role="radio" aria-checked="{{ b.picked }}" onClick="{{ b.pick }}" style="{{ b.style }}">
+                    <span style="{{ b.ring }}"></span>
+                    <span style="flex-grow: 1; text-align: left">
+                      <span style="display: block; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #f2f3f5">{{ b.id }}</span>
+                      <span style="display: block; font-size: 12px; color: #949ba4; margin-top: 2px">Equicord {{ b.eq }} · GoLiveBypass {{ b.glb }} · {{ b.when }}</span>
+                    </span>
+                    <sc-if value="{{ b.running }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgb(35 165 90 / 16%); color: #3ec97a">Running</span></sc-if>
+                  </button>
+                </sc-for>
+              </div>
+              <div style="display: flex; align-items: center; gap: 12px; margin-top: 6px">
+                <button class="bp" onClick="{{ doSwitch }}" disabled="{{ switchOff }}" style="{{ switchStyle }}">Switch and restart</button>
+                <span style="font-size: 12px; color: #949ba4">Discord restarts on the build you pick. Leave any call first.</span>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","options":["updateOnMain","newUpstream","allCurrent"],"default":"updateOnMain"},"$preview":{"width":1120,"height":780}}'>
+class Component extends DCLogic {
+  base(s) {
+    const eqNew = { ver: '1.15.21.0' }, eqOld = { ver: '1.15.20.0' }, glb = { ver: 'v2.0.21' }, glbNew = { ver: 'v2.0.22' };
+    const oldBuilds = [{ id: 'd4c6a3be-1652aeed', eq: '1.15.20.0', glb: 'v2.0.21', when: 'Dec 7, 22:35' }, { id: 'd4c6a3be-947531ac', eq: '1.15.20.0', glb: 'v2.0.13', when: 'Dec 6, 19:02' }];
+    const newBuilds = [{ id: 'd4e64e00-9360287a', eq: '1.15.21.0', glb: 'v2.0.21', when: 'Dec 8, 09:14' }].concat(oldBuilds);
+    if (s === 'newUpstream') return { eq: { up: eqNew, main: eqNew, run: eqNew }, glb: { up: glbNew, main: glb, run: glb }, builds: newBuilds, running: newBuilds[0].id };
+    if (s === 'allCurrent') return { eq: { up: eqNew, main: eqNew, run: eqNew }, glb: { up: glb, main: glb, run: glb }, builds: newBuilds, running: newBuilds[0].id };
+    return { eq: { up: eqNew, main: eqNew, run: eqOld }, glb: { up: glb, main: glb, run: glb }, builds: oldBuilds, running: oldBuilds[0].id };
+  }
+  st() {
+    const scen = this.props.scenario ?? 'updateOnMain';
+    const s = this.state || {};
+    if (s.scen === scen) return s;
+    return { scen, data: this.base(scen), open: true, page: 'overview', checkedAt: 'Checked 2 min ago' };
+  }
+  put(p) { this.setState(Object.assign({}, this.st(), p)); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  run(kind, labels, done) {
+    const go = (i) => { this.put({ job: { kind, labels, i } }); this.t = setTimeout(() => (i < labels.length ? go(i + 1) : done()), i < labels.length ? 850 : 300); };
+    go(0);
+  }
+  renderVals() {
+    const s = this.st(), d = s.data, job = s.job;
+    const names = { eq: 'Equicord', glb: 'GoLiveBypass' };
+    const need = (k) => ({ impl: d[k].up.ver !== d[k].main.ver, upd: d[k].main.ver !== d[k].run.ver });
+    const behind = ['eq', 'glb'].filter((k) => need(k).impl), ready = ['eq', 'glb'].filter((k) => need(k).upd);
+    const pending = behind.length || ready.length || s.ready;
+    const clone = () => JSON.parse(JSON.stringify(this.st().data));
+    const implement = () => { const k = behind[0]; this.run('implement', ['Connecting to luis-vps', 'Fetching ' + names[k] + ' ' + d[k].up.ver, 'Neon is porting and reviewing the change', 'Running type check, 8 suites and build', 'Publishing to main'], () => { const nd = clone(); nd[k].main = nd[k].up; this.put({ data: nd, job: null }); }); };
+    const update = () => this.run('update', ['Fetching your main', 'Installing dependencies', 'Type checking', 'Running 8 test suites', 'Building', 'Pointing Discord to the new build'], () => {
+      const nd = clone(); const id = 'd4e64e00-' + (nd.glb.main.ver === 'v2.0.22' ? '7c1e04b9' : '9360287a');
+      nd.builds = [{ id, eq: nd.eq.main.ver, glb: nd.glb.main.ver, when: 'Just now' }].concat(nd.builds.filter((b) => b.id !== id)).slice(0, 3);
+      this.put({ data: nd, job: null, ready: id });
+    });
+    const apply = (id, extra) => { const nd = clone(); const b = nd.builds.find((x) => x.id === id); nd.running = id; nd.eq.run = { ver: b.eq }; nd.glb.run = { ver: b.glb }; this.put(Object.assign({ data: nd, open: false, picked: null }, extra)); };
+    let hero, primary;
+    const P = 'height:40px;padding:0 20px;border:0;border-radius:8px;font:inherit;font-weight:600;';
+    const on = P + 'background:#5865f2;color:#fff;cursor:pointer', off = P + 'background:#5865f2;color:#fff;opacity:.55';
+    if (job) {
+      hero = job.kind === 'implement' ? { kicker: 'Working on luis-vps', color: '#a5adff', title: 'Porting ' + names[behind[0]] + ' ' + d[behind[0]].up.ver, body: 'Neon adapts your bundle, then every check runs. You can close this window; the icon shows when it ends.' } : { kicker: 'Building on this PC', color: '#a5adff', title: 'Building your main', body: 'Discord keeps running on the current build until you restart.' };
+      primary = { label: job.kind === 'implement' ? 'Implementing…' : 'Building…', off: true, style: off };
+    } else if (s.ready) {
+      hero = { kicker: 'Ready', color: '#3ec97a', title: 'Restart to use the new build', body: 'Equicord ' + d.eq.main.ver + ' with GoLiveBypass ' + d.glb.main.ver + ' passed every check on this PC. The build you run now stays in Builds.' };
+      primary = { label: 'Restart Discord', off: false, run: () => apply(s.ready, { ready: null }), style: on };
+    } else if (behind.length) {
+      const k = behind[0];
+      hero = { kicker: 'New upstream release', color: '#f0b232', title: names[k] + ' ' + d[k].up.ver + ' is out', body: 'It is not on your main yet. Implement asks Neon on luis-vps to port it and run every check; about 5 minutes.' };
+      primary = { label: 'Implement ' + d[k].up.ver, off: false, run: implement, style: on };
+    } else if (ready.length) {
+      hero = { kicker: 'Update available', color: '#a5adff', title: 'Equicord ' + d.eq.main.ver + ' is ready on your main', body: 'Ported and checked on luis-vps today at 03:01. Updating builds it on this PC; Discord keeps running until you restart.' };
+      primary = { label: 'Update', off: false, run: update, style: on };
+    } else {
+      hero = { kicker: 'Up to date', color: '#3ec97a', title: 'Everything is current', body: 'This PC runs your main, and your main matches Equicord and GoLiveBypass upstream.' };
+      primary = { label: 'Up to date', off: true, style: P + 'background:rgb(255 255 255 / 6%);color:#6d6f78' };
+    }
+    const tone = (bad, color) => (bad ? 'color:' + color + ';font-weight:600' : 'color:#dbdee1');
+    const rows = ['eq', 'glb'].map((k) => ({ name: names[k], run: d[k].run.ver, main: d[k].main.ver, up: d[k].up.ver, runStyle: tone(need(k).upd, '#a5adff'), mainStyle: tone(need(k).impl, '#f0b232') }));
+    const nav = [['overview', 'Overview', pending ? 'Action needed' : 'Up to date', !!pending], ['eq', 'Equicord', d.eq.run.ver, need('eq').impl || need('eq').upd], ['glb', 'GoLiveBypass', d.glb.run.ver, need('glb').impl || need('glb').upd], ['builds', 'Builds', d.builds.length + ' on this PC', false]].map(([key, label, hint, dot]) => ({
+      label, hint, dot, current: key === s.page ? 'page' : 'false', pick: () => this.put({ page: key }),
+      style: 'display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:0;border-radius:6px;text-align:left;font:inherit;font-weight:600;cursor:pointer;' + (key === s.page ? 'background:rgb(255 255 255 / 10%);color:#f2f3f5' : 'background:none;color:#b5bac1'),
+    }));
+    const k = s.page === 'glb' ? 'glb' : 'eq';
+    const log = k === 'eq' ? [{ sha: '9360287', title: 'port: Equicord 1.15.21.0 (d4e64e00)', body: 'ErrorBoundary around patched plugin renders; fixes in Decor, FakeProfileThemes and StickerPaste. Nothing in your bundle needed porting; nothing that runs on Windows changed.' }, { sha: '684e00c', title: 'docs: ImprovementsUpdater becomes the normal way to update', body: 'AGENTS.md covers first installs and repairs.' }] : (need('glb').impl ? [{ sha: 'v2.0.22', title: 'Not ported yet', body: 'Use Implement on the overview to port it.' }] : [{ sha: 'v2.0.21', title: 'Ported Dec 7', body: 'Timeout while downloading the helper; AllowedApps moved inside [Peer].' }]);
+    const proj = { name: names[k], logTitle: k === 'eq' ? 'On your main' : 'Release notes', log, cells: [{ label: 'This PC', ver: d[k].run.ver, color: need(k).upd ? '#a5adff' : '#f2f3f5' }, { label: 'Your main', ver: d[k].main.ver, color: need(k).impl ? '#f0b232' : '#f2f3f5' }, { label: 'Upstream', ver: d[k].up.ver, color: '#f2f3f5' }] };
+    const builds = d.builds.map((b) => { const picked = (s.picked || d.running) === b.id; return { ...b, running: b.id === d.running, picked, pick: () => this.put({ picked: b.id }),
+      style: 'display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:8px;font:inherit;cursor:pointer;color:inherit;background:' + (picked ? 'rgb(88 101 242 / 12%)' : 'rgb(255 255 255 / 3%)') + ';border:1px solid ' + (picked ? 'rgb(88 101 242 / 60%)' : 'rgb(255 255 255 / 8%)'),
+      ring: 'width:16px;height:16px;flex:none;border-radius:50%;box-sizing:border-box;border:' + (picked ? '5px solid #5865f2' : '2px solid #6d6f78') }; });
+    const canSwitch = s.picked && s.picked !== d.running && !job;
+    const pct = job ? Math.round((job.i / job.labels.length) * 100) : 0;
+    return {
+      open: !!s.open, toggle: () => this.put({ open: !s.open }), badge: !!pending,
+      iconLabel: pending ? 'Improvements Updater: update available' : 'Improvements Updater: up to date',
+      iconStyle: 'position:relative;width:32px;height:32px;border:0;border-radius:6px;display:grid;place-items:center;cursor:pointer;' + (s.open ? 'background:rgb(255 255 255 / 8%);color:#f2f3f5' : 'background:none;color:#b5bac1'),
+      nav, isOverview: s.page === 'overview', isProject: s.page === 'eq' || s.page === 'glb', isBuilds: s.page === 'builds',
+      hero, primary, rows, proj, builds, hasJob: !!job,
+      jobBar: 'height:6px;background:#5865f2;width:' + pct + '%', barStyle: 'height:3px;background:#5865f2;width:' + pct + '%',
+      jobStep: job ? (job.labels[job.i] || 'Finishing') : '', jobCount: job ? Math.min(job.i + 1, job.labels.length) + ' of ' + job.labels.length : '',
+      checking: !!s.checking, checkLabel: s.checking ? 'Checking…' : 'Check for updates', checkedAt: s.checking ? 'Asking GitHub…' : s.checkedAt,
+      check: () => { this.put({ checking: true }); this.t = setTimeout(() => this.put({ checking: false, checkedAt: 'Checked just now' }), 1100); },
+      doSwitch: () => apply(s.picked, {}), switchOff: !canSwitch, switchStyle: canSwitch ? on : off,
+    };
+  }
+}
+</script>
+</body>
+</html>

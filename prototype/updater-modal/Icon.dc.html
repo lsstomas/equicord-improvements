@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Header icon states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1120px; height: 260px; box-sizing: border-box; padding: 28px; background: #2b2d31; font-family: 'Noto Sans', system-ui, sans-serif; color: #dbdee1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+  <sc-for list="{{ states }}" as="s" hint-placeholder-count="4">
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <div style="height: 48px; border-radius: 8px; background: #313338; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 12px">
+        <span style="width: 32px; height: 32px; display: grid; place-items: center; color: #b5bac1">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"></path></svg>
+        </span>
+        <span role="img" aria-label="{{ s.aria }}" style="position: relative; width: 32px; height: 32px; display: grid; place-items: center; color: {{ s.color }}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6"></path><path d="M4 12A8 8 0 0 1 17.7 6.4"></path><path d="M18 2.5v4h-4"></path><path d="M6 21.5v-4h4"></path></svg>
+          <sc-if value="{{ s.hasDot }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: 4px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: {{ s.dot }}; box-shadow: 0 0 0 3px #313338"></span></sc-if>
+        </span>
+      </div>
+      <div style="align-self: flex-end; background: #111214; color: #f2f3f5; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 6px">{{ s.tip }}</div>
+      <div>
+        <div style="font-weight: 700; color: #f2f3f5">{{ s.name }}</div>
+        <div style="margin-top: 4px; font-size: 13px; line-height: 1.45; color: #b5bac1">{{ s.when }}</div>
+      </div>
+    </div>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1120,"height":260}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      states: [
+        { name: 'Up to date', tip: 'Updates: up to date', aria: 'Updates: up to date', color: '#b5bac1', hasDot: false, dot: '', when: 'This PC runs your main, and main matches both upstreams.' },
+        { name: 'Something to do', tip: 'Updates: 1 ready', aria: 'Updates: 1 ready', color: '#b5bac1', hasDot: true, dot: '#f23f43', when: 'A new upstream release to implement, or a build to update or restart.' },
+        { name: 'Working', tip: 'Updates: building, step 4 of 6', aria: 'Updates: working', color: '#a5adff', hasDot: false, dot: '', when: 'Implement on luis-vps or Update on this PC is running. The icon turns blue until it ends.' },
+        { name: 'Blocked', tip: 'Updates: last run blocked', aria: 'Updates: last run blocked', color: '#b5bac1', hasDot: true, dot: '#f0b232', when: 'A check failed and main stayed as it was. The modal shows the reason.' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>
