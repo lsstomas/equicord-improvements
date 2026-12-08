@@ -19,7 +19,7 @@ My custom plugins and settings for [Equicord](https://github.com/Equicord/Equico
 | **VoiceFakeDetector** | [Endcord](https://github.com/Endcord/Endcord), adapted | Marks people shown as muted who are still sending audio |
 | **ClientModDetector** | Original | Marks people who left visible traces of a modified client |
 | **LastMessageDate** | Original | Finds someone's last message in a server, only when you click |
-| **ImprovementsUpdater** | Original | Shows what's new in this bundle, builds it on your PC when you click **Update**, switches Discord to it and goes back to the previous build if something is wrong. Windows only |
+| **ImprovementsUpdater** | Original | An icon in the top bar opens a window that compares Equicord and GoLiveBypass upstream, this repository's `main` and your PC. **Implement** ports upstream on your server, **Update** builds `main` on your PC, and **Builds** switches between the last three builds. Windows only |
 | **LastOnlineTracker** | [LastOnlineTracker](https://github.com/k1ng0p/LastOnlineTracker), modified | Shows when someone went offline, including on their profile |
 
 ## Install
@@ -36,7 +36,14 @@ On Windows, builds and backups live in `%LOCALAPPDATA%\EquicordImprovements`. Di
 
 ### Updating
 
-A job on a server ports every new Equicord commit and GoLiveBypass release into this repository once a day, after an AI review and every check ([server/](server/README.md)). On Windows, **ImprovementsUpdater** shows what's new in Discord's settings and updates on your click: it builds the new version in the background, switches Discord to it after a restart and can go back to the previous build. Equicord's own updater is built out, because it would replace these builds.
+On Windows, **ImprovementsUpdater** adds an icon to Discord's top bar, beside GoLiveBypass's shield. A dot means there's something to do. Its window has a tab for Equicord and one for GoLiveBypass, each with three versions: upstream, this repository's `main` and the build you run.
+
+- **Check for updates** asks GitHub directly, in a second or two.
+- **Implement** appears when upstream has something `main` doesn't. It starts the port job on your server over SSH ([server/](server/README.md)): an AI agent adapts the bundle, every check runs, and the result is published to `main`. The window follows each phase.
+- **Update** appears when `main` has something your build doesn't. It builds the new version in the background, and **Restart Discord** switches to it.
+- **Builds** keeps your last three builds, so you can switch back to any of them.
+
+Equicord's own updater is built out, because it would replace these builds.
 
 ### Manual installation
 
@@ -97,7 +104,7 @@ patches/    The change to LastOnlineTracker
 settings/   My plugin options, without personal data
 tests/      Tests, which run from Equicord's scripts folder
 tools/      Maintainer tools for syncing, privacy checks, pins and build records
-server/     The daily job that ports upstream updates
+server/     The job that ports upstream updates, started by Implement
 docs/       Porting procedure and the spec for automatic updates
 upstream.json  The Equicord commit and GoLiveBypass release this bundle was validated on
 install.mjs Installs everything into an Equicord source, and turns the bundle on

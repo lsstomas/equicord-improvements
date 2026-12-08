@@ -1,6 +1,6 @@
-// The daily job: checks Equicord's main and GoLiveBypass's newest stable release against upstream.json,
+// The port job: checks Equicord's main and GoLiveBypass's newest stable release against upstream.json,
 // prepares a candidate, has the agent review and adapt it following docs/porting.md, runs every gate and
-// publishes to main. Every run ends in a record on the updater-status branch, which ImprovementsUpdater reads.
+// publishes to main. ImprovementsUpdater starts it over SSH (Implement). Every run ends in a record on the updater-status branch, which ImprovementsUpdater reads.
 //
 // Usage: node server/daily.mjs [--base <branch>] [--dry-run]
 //   --base     the branch to port and publish to (default main)
@@ -14,7 +14,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { commitSubject, decide, helperFromRelease, mergePlan, nextPins, readVerdict, runRecord } from "./decide.mjs";
+import { commitSubject, decide, helperFromRelease, mergePlan, nextPins, progressOf, readVerdict, runRecord } from "./decide.mjs";
 
 const args = process.argv.slice(2);
 const BASE = args.includes("--base") ? args[args.indexOf("--base") + 1] : "main";
@@ -42,6 +42,9 @@ const ranAt = new Date().toISOString();
 const runDir = join(HOME, "runs", ranAt.replace(/[:.]/g, "-"));
 mkdirSync(runDir, { recursive: true });
 const logFile = join(runDir, "log.txt");
+// Read over SSH by ImprovementsUpdater while it follows a run it started.
+const progressFile = join(HOME, "progress.json");
+const progress = (phase, detail) => writeFileSync(progressFile, JSON.stringify(progressOf({ ranAt, phase, detail })));
 
 const log = text => {
     const line = `[${new Date().toISOString()}] ${text}\n`;
@@ -100,6 +103,7 @@ async function freshWorktree(repo, path, ref, branch) {
 
 async function publishRecord(record) {
     writeFileSync(join(runDir, "record.json"), JSON.stringify(record, null, 4));
+    writeFileSync(progressFile, JSON.stringify(progressOf({ ranAt, record })));
     log(`Run record: ${record.outcome}${record.step ? ` at ${record.step}` : ""}`);
     if (DRY_RUN) return log("Dry run: the record stays in the run folder");
 
@@ -216,6 +220,7 @@ async function review(candidate, context, round, failure) {
 
 async function main() {
     log(`Daily run on ${BASE}${DRY_RUN ? " (dry run)" : ""}`);
+    progress(0);
     await sync();
 
     await freshWorktree(paths.repo, paths.candidate, `origin/${BASE}`, "candidate");
@@ -284,7 +289,9 @@ async function main() {
     // The agent's review runs on every update, even when every gate would pass.
     let failure = null, verdict = null;
     for (let round = 1; round <= AGENT_ROUNDS; round++) {
+        progress(1, `Round ${round} of ${AGENT_ROUNDS}`);
         verdict = await review(candidate, context, round, failure);
+        if (verdict.ok) progress(2, `Round ${round} of ${AGENT_ROUNDS}`);
         failure = verdict.ok ? await gates(candidate, equicordCommit) : new GateFailed("Agent review", verdict.problems.join("\n"));
         if (!failure) break;
         log(`Round ${round} failed at ${failure.step}`);
@@ -297,6 +304,7 @@ async function main() {
 
     const body = existsSync(join(candidate, ".port", "commit-message.txt")) ? readFileSync(join(candidate, ".port", "commit-message.txt"), "utf8").trim() : verdict.summary;
     const message = `${commitSubject(port)}\n\n${body}\n`;
+    progress(3);
     // .port/ is in .gitignore, so the agent's scratch stays out of the commit.
     await git(candidate, ["add", "-A"], { step: "Publish" });
     await git(candidate, ["-c", "user.name=equicord-improvements job", "-c", "user.email=job@equicord-improvements.invalid", "commit", "--quiet", "-F", "-"], { input: message, step: "Publish" });

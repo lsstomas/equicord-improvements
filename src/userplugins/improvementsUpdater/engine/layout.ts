@@ -11,9 +11,9 @@
 //   tools\pnpm-<version>\      pnpm at the version Equicord asks for
 //   backups\<timestamp>\       loaders saved before each switch
 //   logs\<build>.log           output of the last update of that build
-//   state.json                 the build to go back to
+//   state.json                 the build Discord ran before the last switch
 //   update.lock                held while an update runs
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "original-fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "original-fs";
 import { join } from "path";
 
 export const RECORD_FILE = "improvements-build.json";
@@ -100,10 +100,29 @@ export function writeState(layout: Layout, state: State) {
     writeFileSync(layout.state, JSON.stringify(state, null, 4));
 }
 
-/** Every build except the ones kept: the active one, the one to go back to, and the one Discord runs now. */
-export function buildsToRemove(builds: string[], keep: Array<string | null | undefined>) {
-    const kept = new Set(keep.filter(Boolean));
-    return builds.filter(name => !kept.has(name));
+/** How many builds stay on the PC, so Builds can switch back to any of them. */
+export const MAX_BUILDS = 3;
+
+/** When a build was made: its record's date, or its folder's for a build installed by hand. */
+export function builtAtOf(layout: Layout, name: string): string {
+    const record = readRecord(join(layout.builds, name));
+    if (record) return record.builtAt;
+    try {
+        return statSync(join(layout.builds, name)).mtime.toISOString();
+    } catch {
+        return new Date(0).toISOString();
+    }
+}
+
+/**
+ * The builds to remove: the ones always kept (active, running, the one being built) stay, then the newest
+ * complete others until there are `max`. Unfinished builds go.
+ */
+export function buildsToRemove(builds: Array<{ name: string; builtAt: string; complete: boolean; }>, keep: Array<string | null | undefined>, max = MAX_BUILDS) {
+    const kept = new Set(keep.filter((name): name is string => !!name && builds.some(build => build.name === name)));
+    const newestFirst = builds.filter(build => build.complete).sort((a, b) => b.builtAt.localeCompare(a.builtAt));
+    for (const { name } of newestFirst) if (kept.size < max) kept.add(name);
+    return builds.map(build => build.name).filter(name => !kept.has(name));
 }
 
 /** Node's fs handles paths past Windows' 260-character limit, which pnpm's node_modules exceeds. */

@@ -1,6 +1,6 @@
 # Porting upstream updates
 
-How this bundle moves to a newer Equicord commit or a newer GoLiveBypass release. The daily job's agent follows it on every run, and a person follows it when porting by hand. A port ends in one commit on `main`: the bundle's adapted files, the new pins in [`upstream.json`](../upstream.json) and a commit message that is the port's record.
+How this bundle moves to a newer Equicord commit or a newer GoLiveBypass release. The port job's agent follows it on every run, and a person follows it when porting by hand. A port ends in one commit on `main`: the bundle's adapted files, the new pins in [`upstream.json`](../upstream.json) and a commit message that is the port's record.
 
 A **port** brings every upstream change that touches this bundle into it, and a **verdict** is the decision recorded for each such change: ported, already equivalent, or kept local with the reason. A port is done when every change has a verdict, the Windows checklist has been applied to every change that runs on Windows, and every gate passes.
 

@@ -4,78 +4,53 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { showNotification } from "@api/Notifications";
-import { definePluginSettings } from "@api/Settings";
-import { openPluginModal } from "@components/settings/tabs/plugins/PluginModal";
+import { HeaderBarButton } from "@api/HeaderBar";
 import { Logger } from "@utils/Logger";
-import definePlugin, { OptionType } from "@utils/types";
+import definePlugin from "@utils/types";
 
-import { CheckState, Native, UpdaterPage } from "./UpdaterPage";
+import { iconFor, IconIdle, TONE_LABEL } from "./icons";
+import { settings } from "./settings";
+import { check, init, stopPolling, toneOf, useUpdaterState } from "./store";
+import { openUpdates } from "./UpdatesModal";
 
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
 const FIRST_CHECK_AFTER_MS = 30 * 1000;
 const logger = new Logger("ImprovementsUpdater");
 
-let lastCheck: CheckState | null = null;
 let timers: ReturnType<typeof setTimeout>[] = [];
 
-const settings = definePluginSettings({
-    page: {
-        type: OptionType.COMPONENT,
-        component: () => <UpdaterPage initialCheck={lastCheck} onChecked={check => { lastCheck = check; }} />
-    },
-    notifiedCommit: {
-        type: OptionType.STRING,
-        description: "The main commit the last notification was about",
-        default: "",
-        hidden: true
-    },
-    notifiedRun: {
-        type: OptionType.STRING,
-        description: "The blocked daily run the last notification was about",
-        default: "",
-        hidden: true
-    }
-});
-
-const openPage = () => openPluginModal(plugin);
+function UpdatesButton() {
+    const state = useUpdaterState();
+    const tone = toneOf(state);
+    return <HeaderBarButton onClick={openUpdates} tooltip={`Updates: ${TONE_LABEL[tone]}`} aria-label={`Updates, ${TONE_LABEL[tone]}`} icon={iconFor(tone)} />;
+}
 
 async function checkInBackground() {
-    if (!await Native.supported()) return;
-
-    const result = await Native.check();
-    if (!result.ok) return logger.warn("Check failed:", result.error);
-    lastCheck = result.value;
-
-    const { commits, mainCommit, lastRun } = result.value;
-    if (commits.length && settings.store.notifiedCommit !== mainCommit) {
-        settings.store.notifiedCommit = mainCommit;
-        showNotification({
-            title: "Equicord Improvements: update available",
-            body: commits.length === 1 ? commits[0].subject : `${commits.length} changes on main. Click to see them and update.`,
-            onClick: openPage
-        });
-    }
-
-    if (lastRun?.outcome === "blocked" && settings.store.notifiedRun !== lastRun.ranAt) {
-        settings.store.notifiedRun = lastRun.ranAt;
-        showNotification({
-            title: "Equicord Improvements: daily update blocked",
-            body: lastRun.step ? `Stopped at "${lastRun.step}". Click for the reason.` : "Click for the reason.",
-            onClick: openPage
-        });
+    try {
+        await check();
+    } catch (error) {
+        logger.warn("Check failed:", error);
     }
 }
 
-const plugin = definePlugin({
+export default definePlugin({
     name: "ImprovementsUpdater",
-    description: "Shows what's new in Equicord Improvements, builds it on your PC on your click, switches Discord to it and goes back if something is wrong.",
+    description: "An icon in the top bar for Equicord Improvements updates: see what's new upstream and on your main, port it on your VPS, build it here and switch between your last builds.",
     authors: [{ name: "Luis", id: 0n }],
     tags: ["Utility"],
     enabledByDefault: true,
     settings,
+    dependencies: ["HeaderBarAPI"],
+    headerBarButton: {
+        icon: IconIdle,
+        render: UpdatesButton
+    },
+    toolboxActions: {
+        "Open updates": openUpdates
+    },
 
     start() {
+        void init().catch(error => logger.warn("Status failed:", error));
         timers = [
             setTimeout(checkInBackground, FIRST_CHECK_AFTER_MS),
             setInterval(checkInBackground, CHECK_EVERY_MS)
@@ -85,7 +60,6 @@ const plugin = definePlugin({
     stop() {
         timers.forEach(clearTimeout);
         timers = [];
+        stopPolling();
     }
 });
-
-export default plugin;

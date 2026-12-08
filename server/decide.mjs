@@ -113,6 +113,27 @@ export function commitSubject({ equicord, goLiveBypass }) {
 }
 
 /** The record ImprovementsUpdater reads from the updater-status branch. */
+/** The phases of a run, as ImprovementsUpdater shows them while it follows the job over SSH. */
+export const PHASES = ["Fetch upstream", "Port with Neon", "Run checks", "Publish"];
+
+/**
+ * The progress file ImprovementsUpdater reads while a run goes: the phase it's in, or, once a record is given,
+ * how it ended.
+ */
+export function progressOf({ ranAt, phase = 0, detail, record }) {
+    if (record) {
+        const done = { ranAt, phases: PHASES, state: "done", outcome: record.outcome };
+        if (record.step) done.step = record.step;
+        if (record.commit) done.commit = record.commit;
+        if (record.summary) done.summary = record.summary;
+        return done;
+    }
+    if (!Number.isInteger(phase) || phase < 0 || phase >= PHASES.length) throw new Error(`Unknown phase ${phase}`);
+    const running = { ranAt, phases: PHASES, state: "running", phase };
+    if (detail) running.detail = detail;
+    return running;
+}
+
 export function runRecord({ ranAt, outcome, commit, step, summary }) {
     if (!["published", "nothing-new", "blocked"].includes(outcome)) throw new Error(`Unknown outcome ${outcome}`);
     const record = { ranAt, outcome };

@@ -2,7 +2,7 @@
 
 How an AI agent installs these plugins for a user, or repairs an install. The run builds the Equicord commit pinned in `upstream.json` with this bundle, checks it, then swaps Discord's loader to it with a backup to fall back on.
 
-**Updating is ImprovementsUpdater's job.** Once a build from this guide runs on Windows, the plugin shows what's new on `main` and updates on the user's click: Discord's **Settings → Plugins → ImprovementsUpdater**. Follow this guide for a first install, for a Discord that no longer loads Equicord or the plugin, and on Linux or macOS, where the plugin doesn't update.
+**Updating is ImprovementsUpdater's job.** Once a build from this guide runs on Windows, the plugin's icon in Discord's top bar opens its window: it shows what's new upstream and on `main`, ports and updates on the user's click, and switches between the last three builds. Follow this guide for a first install, for a Discord that no longer loads Equicord or the plugin, and on Linux or macOS, where the plugin doesn't update.
 
 ## Rules
 
@@ -21,7 +21,7 @@ Windows paths; elsewhere, keep the same layout in a folder of the user's choice.
   - `builds\<Equicord 8>-<bundle 8>\` is a `git worktree` of `upstream` at the pinned commit, named after the Equicord and bundle commits. Discord loads the active build directly, so keep it. Its `improvements-build.json` records that every check passed; ImprovementsUpdater never loads a build without one.
   - `tools\pnpm-<version>\` holds pnpm at the version Equicord asks for.
   - `backups\<timestamp>\` holds the loader and settings saved before each injection.
-  - `state.json` names the build **Go back** returns to.
+  - `state.json` names the build Discord ran before the last switch. ImprovementsUpdater keeps up to three complete builds, and its **Builds** tab switches between them.
 - **Discord**: `%LOCALAPPDATA%\Discord`, `DiscordCanary` or `DiscordPTB`. The newest `app-*` folder counts; its `resources` holds `app.asar` and, once injected, the original as `_app.asar`.
 - **Equicord data**: `%APPDATA%\Equicord`, with `settings\settings.json`.
 
@@ -59,8 +59,6 @@ Windows paths; elsewhere, keep the same layout in a folder of the user's choice.
 
 6. **Inject.** From the build: `node scripts\runInstaller.mjs -- --install --location <Discord folder>`. It downloads and runs Equilotl. Then read the loader again. Done when it points to `<build>\dist\desktop` or its `patcher.js` and `_app.asar` exists. Otherwise put both files back from the backup, tell the user, and stop.
 
-   When the loader pointed to another build in `builds\` before this step, write that build's name to `state.json` as `{ "previous": "<name>" }`, so **Go back** returns to it.
-
 7. **Settings.** With Discord still closed:
    - an existing install: `node bundle\install.mjs --enable`. It turns the bundle on, ImprovementsUpdater included, keeps every option already set and turns off Equicord's updater.
    - a fresh install where the user wants the author's options: `node bundle\install.mjs --settings`.
@@ -69,13 +67,13 @@ Windows paths; elsewhere, keep the same layout in a folder of the user's choice.
 
 8. **Open Discord** and run **Verify** with the user.
 
-9. **Clean up**, once the user confirms the new build works. Keep the active build and the one in `state.json`. Remove every other folder in `builds\` with Node, which handles paths past Windows' limit: `node -e "require('fs').rmSync(process.argv[1], { recursive: true, force: true })" builds\<name>`. Then run `git -C upstream worktree prune`. Keep the newest backup.
+9. **Clean up**, once the user confirms the new build works. Keep the active build and the two newest others with an `improvements-build.json`, so **Builds** can switch back. Remove every other folder in `builds\` with Node, which handles paths past Windows' limit: `node -e "require('fs').rmSync(process.argv[1], { recursive: true, force: true })" builds\<name>`. Then run `git -C upstream worktree prune`. Keep the newest backup.
 
 On Linux and macOS, steps 3 to 8 are the same with that system's paths. `pnpm inject`, run from the build, starts the same installer interactively and finds Discord itself.
 
 ## Verify
 
-- **Settings → Plugins → ImprovementsUpdater** shows the running build with its Equicord version, bundle commit and GoLiveBypass release. **Check now** lists what's new on `main`, or says it is up to date.
+- ImprovementsUpdater's icon appears in Discord's top bar. Its window shows the running Equicord and GoLiveBypass versions next to upstream and `main`, and **Check for updates** finishes in a few seconds.
 - The tray menu has no **Update Equicord**, and Equicord's settings have no Updater tab.
 - The radar icon appears in Discord's top bar and opens the ActivityTracker dashboard.
 - VoiceChannelFinder highlights matching channels in a server's sidebar. **Empty** with **Hide non-matching voice channels** removes occupied voice channels.
@@ -87,8 +85,8 @@ On Linux and macOS, steps 3 to 8 are the same with that system's paths. `pnpm in
 ## If something fails
 
 - **`tsc` or a test fails on the pinned commit:** check that the build really is at the commit `upstream.mjs` printed, and that `bundle` is at `origin/main`. The bundle passed every check there before it was pinned.
-- **A patch stops matching after a Discord update:** upstream Equicord usually fixes its own plugins within days, and the daily job ports them into the bundle. Run ImprovementsUpdater's **Check now** before changing a plugin here.
-- **ImprovementsUpdater shows a build "installed without a build record":** step 3.7 didn't run. Run it on the active build.
+- **A patch stops matching after a Discord update:** upstream Equicord usually fixes its own plugins within days, and **Implement** ports them into the bundle. Run ImprovementsUpdater's **Check for updates** before changing a plugin here.
+- **ImprovementsUpdater's Builds tab shows a build "installed by hand":** step 3.7 didn't run. Run it on the active build.
 - **The injection does not point to the build:** check which `app-*` folder you read; a Discord update can add a newer one mid-run.
 - **`git apply` fails on LastOnlineTracker:** the author's file is pinned to a commit, so check that the download in `install.mjs` succeeded.
 - **Settings are not saving:** Discord was still running when they were written. Close it fully, rerun step 7 and check the time on `settings.json`.
@@ -96,4 +94,4 @@ On Linux and macOS, steps 3 to 8 are the same with that system's paths. `pnpm in
 
 ## Moving to a newer upstream
 
-`upstream.json` pins the Equicord commit and the GoLiveBypass release this bundle was validated on. The daily job in [server/](server/README.md) ports newer ones every day, following [docs/porting.md](docs/porting.md). Porting by hand follows the same procedure.
+`upstream.json` pins the Equicord commit and the GoLiveBypass release this bundle was validated on. The job in [server/](server/README.md) ports newer ones when ImprovementsUpdater's **Implement** starts it, following [docs/porting.md](docs/porting.md). Porting by hand follows the same procedure.

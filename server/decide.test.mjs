@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { commitSubject, compareReleases, decide, helperFromRelease, mergePlan, nextPins, readVerdict, runRecord } from "./decide.mjs";
+import { commitSubject, compareReleases, decide, helperFromRelease, mergePlan, nextPins, PHASES, progressOf, readVerdict, runRecord } from "./decide.mjs";
 
 const pins = {
     equicord: { repository: "https://github.com/Equicord/Equicord.git", commit: "a".repeat(40), version: "1.15.20.0" },
@@ -93,5 +93,14 @@ assert.equal(commitSubject({ equicord: { commit: "b".repeat(40), version: "1.15.
 assert.deepEqual(runRecord({ ranAt: "2026-12-08T06:00:00Z", outcome: "nothing-new" }), { ranAt: "2026-12-08T06:00:00Z", outcome: "nothing-new" });
 assert.equal(runRecord({ ranAt: "t", outcome: "blocked", step: "Type check", summary: "x".repeat(5000) }).summary.length, 3991);
 assert.throws(() => runRecord({ ranAt: "t", outcome: "maybe" }), /Unknown outcome/);
+
+// The progress file: the phase while running, the outcome once the record is written.
+assert.deepEqual(progressOf({ ranAt: "t", phase: 1, detail: "Round 1 of 2" }), { ranAt: "t", phases: PHASES, state: "running", phase: 1, detail: "Round 1 of 2" });
+assert.deepEqual(progressOf({ ranAt: "t" }), { ranAt: "t", phases: PHASES, state: "running", phase: 0 });
+assert.throws(() => progressOf({ ranAt: "t", phase: PHASES.length }), /Unknown phase/);
+assert.deepEqual(progressOf({ ranAt: "t", record: runRecord({ ranAt: "t", outcome: "blocked", step: "Type check", summary: "tsc failed" }) }),
+    { ranAt: "t", phases: PHASES, state: "done", outcome: "blocked", step: "Type check", summary: "tsc failed" });
+assert.deepEqual(progressOf({ ranAt: "t", record: runRecord({ ranAt: "t", outcome: "published", commit: "c".repeat(40) }) }),
+    { ranAt: "t", phases: PHASES, state: "done", outcome: "published", commit: "c".repeat(40) });
 
 console.log("Job decision tests passed");

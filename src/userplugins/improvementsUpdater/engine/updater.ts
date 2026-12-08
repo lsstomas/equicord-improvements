@@ -10,9 +10,10 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "original-fs";
 import { basename, dirname, join } from "path";
 
-import { acquireLock, buildName, BuildRecord, buildsToRemove, isProcessAlive, Layout, layoutOf, listBuilds, readRecord, readState, releaseLock, removeBuild, writeRecord, writeState } from "./layout";
+import { acquireLock, buildName, BuildRecord, buildsToRemove, builtAtOf, isProcessAlive, Layout, layoutOf, listBuilds, readRecord, readState, releaseLock, removeBuild, writeRecord, writeState } from "./layout";
 import { buildOfTarget, loaderFolders, patchStockResources, readLoader, retarget, rewriteLoader } from "./loader";
 import { Commit, LOG_FORMAT, parseLog } from "./updates";
+import { Pinned, pinnedIn } from "./versions";
 
 export interface ExecOptions {
     cwd?: string;
@@ -65,11 +66,19 @@ export interface BuildInfo {
     record: BuildRecord | null;
 }
 
+export interface BuildEntry extends BuildInfo {
+    builtAt: string;
+    /** Complete, so Discord can load it: it has a record, or every file a build makes. */
+    switchable: boolean;
+}
+
 export interface Status {
     running: BuildInfo;
     /** The build the loader points to: Discord runs it after a restart. */
     active: BuildInfo | null;
     previous: BuildInfo | null;
+    /** Every build on the PC, newest first. */
+    builds: BuildEntry[];
     job: Job | null;
 }
 
@@ -78,6 +87,10 @@ export interface CheckResult {
     mainCommit: string;
     runningBundleCommit: string | null;
     commits: Commit[];
+    /** The versions main pins. */
+    mainPins: Pinned | null;
+    /** The versions the running build was made from. */
+    runningPins: Pinned | null;
 }
 
 const DIST_FILES = ["patcher.js", "renderer.js", "preload.js", "package.json"];
@@ -140,11 +153,24 @@ export class Updater {
         return build ? basename(build) : null;
     }
 
+    /** A build Discord can load: it has a record, it is the one running, or a hand install left every dist file. */
+    private isComplete(name: string) {
+        const build = join(this.layout.builds, name);
+        if (readRecord(build) || name === basename(this.options.runningBuild)) return true;
+        return DIST_FILES.every(file => existsSync(join(build, "dist", "desktop", file)));
+    }
+
     status(): Status {
+        const building = this.job?.state === "running" ? this.job.build : null;
+        const builds = listBuilds(this.layout)
+            .filter(name => name !== building)
+            .map(name => ({ ...this.info(name)!, builtAt: builtAtOf(this.layout, name), switchable: this.isComplete(name) }))
+            .sort((a, b) => b.builtAt.localeCompare(a.builtAt));
         return {
             running: this.info(basename(this.options.runningBuild))!,
             active: this.info(this.activeBuild()),
             previous: this.info(readState(this.layout).previous),
+            builds,
             job: this.job && { ...this.job, steps: this.job.steps.map(step => ({ ...step })) }
         };
     }
@@ -174,6 +200,24 @@ export class Updater {
         }
     }
 
+    private async pinsAt(commit: string): Promise<Pinned | null> {
+        try {
+            return pinnedIn(JSON.parse(await this.git(["-C", this.layout.bundle, "show", `${commit}:upstream.json`])));
+        } catch {
+            return null;
+        }
+    }
+
+    /** What the running build was made from: its record, else the pins of its bundle commit, else its name. */
+    private async runningPins(bundleCommit: string | null): Promise<Pinned | null> {
+        const { record, name } = this.status().running;
+        if (record) return { equicord: { version: record.equicordVersion, commit: record.equicordCommit }, goLiveBypass: { version: record.goLiveBypassRelease, commit: null } };
+        const pinned = bundleCommit ? await this.pinsAt(bundleCommit) : null;
+        if (pinned) return pinned;
+        const short = /^([0-9a-f]{8})-[0-9a-f]{8}$/.exec(name)?.[1];
+        return short ? { equicord: { version: null, commit: short }, goLiveBypass: { version: null, commit: null } } : null;
+    }
+
     async check(): Promise<CheckResult> {
         // The update checks the bundle out; a fetch beside it would fight over Git's lock.
         if (this.job?.state === "running") throw new Error("An update is running. Check again when it ends.");
@@ -181,7 +225,14 @@ export class Updater {
         const running = await this.runningBundleCommit();
         const range = running ? [`${running}..${mainCommit}`] : ["-20", mainCommit];
         const output = await this.git(["-C", this.layout.bundle, "log", LOG_FORMAT, ...range]);
-        return { checkedAt: this.now().toISOString(), mainCommit, runningBundleCommit: running, commits: parseLog(output) };
+        return {
+            checkedAt: this.now().toISOString(),
+            mainCommit,
+            runningBundleCommit: running,
+            commits: parseLog(output),
+            mainPins: await this.pinsAt(mainCommit),
+            runningPins: await this.runningPins(running)
+        };
     }
 
     // ── Update ──────────────────────────────────────────────────────────────
@@ -364,12 +415,12 @@ export class Updater {
     }
 
     /**
-     * Points every loader of this Discord to a complete build, then keeps it, the previous one and the running one.
-     * The running build counts as complete even without a record: Discord is running it.
+     * Points every loader of this Discord to a complete build, then keeps it, the running one and the newest others, up to three.
+     * A build without a record counts as complete when Discord runs it or a hand install left every dist file.
      */
     switchTo(name: string) {
         const build = join(this.layout.builds, name);
-        if (!readRecord(build) && name !== basename(this.options.runningBuild)) throw new Error(`${name} has no complete record, so Discord won't load it`);
+        if (!this.isComplete(name)) throw new Error(`${name} isn't a complete build, so Discord won't load it`);
 
         const running = readLoader(this.options.runningResources);
         const current = buildOfTarget(running?.target ?? null);
@@ -399,9 +450,10 @@ export class Updater {
 
     cleanUp() {
         const { layout } = this;
-        const keep = [this.activeBuild(), readState(layout).previous, basename(this.options.runningBuild)];
+        const keep: Array<string | null | undefined> = [this.activeBuild(), basename(this.options.runningBuild)];
         if (this.job?.state === "running") keep.push(this.job.build);
-        for (const name of buildsToRemove(listBuilds(layout), keep)) removeBuild(layout, name);
+        const builds = listBuilds(layout).map(name => ({ name, builtAt: builtAtOf(layout, name), complete: this.isComplete(name) }));
+        for (const name of buildsToRemove(builds, keep)) removeBuild(layout, name);
         void this.options.exec("git", ["-C", layout.upstream, "worktree", "prune"], {}).catch(() => { });
     }
 }
