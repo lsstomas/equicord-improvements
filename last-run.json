@@ -1,0 +1,6 @@
+{
+    "ranAt": "2026-12-08T06:01:32.259Z",
+    "outcome": "published",
+    "commit": "93602874e1d698ec49361fb847d80edcccab4608",
+    "summary": "Equicord moved from 1.15.20.0 (d4c6a3be) to 1.15.21.0 (d4e64e00). Upstream wrapped patched plugin renders in ErrorBoundary across 39 plugins, fixed Discord patches (chat buttons, Declutter, BetterBackreading, Decor, FakeProfileThemes, StickerPaste/FakeNitro), improved paid channel handling in ShowHiddenChannels, fixed HideServers list refresh, added an unofficial server warning in EquicordHelper, and updated Last.fm scraping in MusicRichPresence.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) changed upstream, and the changed core modules (@webpack/common UploadHandler types, ChatButtons, MessageEvents) are unused by the bundle.\n\nKept local:\n- None: overlapping upstream plugins (VoiceButtons on the voice panel, ShowHiddenChannels on voice channels) kept their patches unchanged, so all bundle plugins remain compatible without modification.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
+}
