@@ -1,0 +1,6 @@
+{
+    "ranAt": "2026-12-10T05:35:30.680Z",
+    "outcome": "published",
+    "commit": "7da45d2addd242395f7cfb13be5bdd99d6f43824",
+    "summary": "Equicord moved from 1.15.21.0 (d4e64e00) to 1.15.22.1 (96c4bc84). Upstream fixed broken Discord patches (chat bar buttons, BetterAudioPlayer, ShikiCodeblocks, VoiceMessagesInBackground, EquiTweaks, Declutter nameplate shop previews, Questify's Quest Home grid, and BetterBackreading in forum posts), added FlattenCopyServerInfo, updated MessageLogger to avoid diffs that break Markdown, made MessageClickActions respect NoReplyMention, fixed meter conversion in UnitConverter, updated EquicordHelper's unofficial server notice, and bumped dependencies including pnpm 12.28.0.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) or any core Equicord modules imported by the bundle changed upstream.\n\nKept local:\n- None: none of the modified or new upstream plugins (including BetterAudioPlayer, VoiceMessagesInBackground, and FlattenCopyServerInfo) overlap with the Discord modules patched by the bundle's plugins.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
+}
