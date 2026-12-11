@@ -192,6 +192,9 @@ export function sanitizeWireGuardConfig(raw: string, allowedApps: string, allowe
 
     const lines = raw.split(/\r?\n/)
         .filter(line => !/^\s*(?:#@ws:)?AllowedApps\s*=/i.test(line))
+        // O serviço WireSock lê este perfil como SYSTEM: comandos do perfil (PostUp e
+        // equivalentes) não entram no arquivo do serviço.
+        .filter(line => !/^\s*(?:#@ws:)?(?:PreUp|PostUp|PreDown|PostDown|SaveConfig)\s*=/i.test(line))
         .map(line => {
             if (/^\s*DNS\s*=/i.test(line)) return "";
             if (allowedIps && /^\s*AllowedIPs\s*=/i.test(line)) return `AllowedIPs = ${allowedIps}`;

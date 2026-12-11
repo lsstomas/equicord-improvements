@@ -44,6 +44,7 @@ export interface PanelStatus {
 export interface PanelSession {
     valid: boolean;
     expiresIn?: string;
+    code?: string;
     error?: string;
 }
 
@@ -429,7 +430,7 @@ function AccountTab({ controller }: { controller: ControlPanelController; }) {
     return (
         <form className="vc-glb-stack" onSubmit={event => { event.preventDefault(); controller.login(); }}>
             {status?.sessionStorage === "memory-only" && <p>This computer can't save the session, so you'll sign in again after Discord restarts.</p>}
-            {session && !session.valid && !loginError && <p>{controller.sessionTitle}{session.error ? ` · ${session.error}` : ""}</p>}
+            {session && !session.valid && !loginError && <p>{controller.sessionTitle}{session.error && session.code !== "APP_VERSION_UNSUPPORTED" ? ` · ${session.error}` : ""}</p>}
             <label className="vc-glb-field">
                 <span>Proton username</span>
                 <TextInput value={username} onChange={controller.setUsername} disabled={locked} autoComplete="username" />

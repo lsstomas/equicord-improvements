@@ -1,5 +1,14 @@
 # GoLiveBypass — plugin do Vencord/Equicord
 
+O **Automatic Stream Tunnel (AST)** está disponível no plugin Vencord para Windows x64 e vem
+ativado por padrão. Antes de transmitir ou assistir a uma live, inicia a VPN salva; após um
+segundo com as conexões de mídia prontas, pausa o túnel sem reiniciar o Discord. Durante a
+preparação, todo o tráfego do Discord passa pelo túnel; a live permanece conectada quando a
+call volta à rede direta.
+
+O AST foi validado em uso real com Vencord no Windows x64. O Equicord compartilha o código,
+mas ainda não foi validado; Vesktop, plugin Linux, GUI e standalone não têm suporte AST
+confirmado.
 Este zip traz os arquivos fonte do plugin (`index.tsx`, `native.ts`, `stability.ts`,
 `vpn-*.ts` e `manifest.json`) e o helper x64 do Windows
 (`bin/win32-x64/proton-confgen.exe`), que não tem equivalente embutido. No Linux o pacote
@@ -17,9 +26,9 @@ O plugin roda **dentro** do Discord via Equicord/Vencord: clientes nativos sem E
 o Serein (`cz.viceverse.serein`) — não hospedam plugin nenhum. Para rotear esses clientes pelo
 túnel, use a GUI (Windows e Linux), que aplica o mesmo WireGuard por aplicativo.
 
-## Linha v2 beta
+## Linha v2
 
-A versão atual do plugin é **2.0.13**. Nesta linha, a VPN WireGuard/WireSock é
+A versão atual do plugin é **2.0.22**. Nesta linha, a VPN WireGuard/WireSock é
 iniciada e controlada pelo próprio plugin, com estado privado em
 `%LOCALAPPDATA%\\GoLiveBypass\\plugin-vpn` no Windows ou
 `$XDG_DATA_HOME/GoLiveBypass/plugin-vpn` no Linux (por padrão `~/.local/share/GoLiveBypass/plugin-vpn`).
@@ -31,10 +40,75 @@ materializa, após conferir SHA-256, dentro da pasta privada do plugin com modo 
 checkout fonte continua preferindo os arquivos de `bin/`; nenhuma variável de ambiente é
 necessária para o build empacotado.
 
-O beta ainda não é um release estável. O updater ignora prereleases quando consulta o
-canal estável; para testar esta linha, instale o código-fonte do plugin e recompile o
-checkout do Equicord/Vencord. A release usa `2.0.13`; a tag GitHub acrescenta
-apenas o prefixo `v`.
+Esta é a versão estável da linha v2. O updater consulta o canal estável e ignora
+prereleases; a linha beta continua disponível pelo opt-in de canal no plugin. A release
+usa `2.0.22`; a tag GitHub acrescenta apenas o prefixo `v`.
+
+## Túnel automático para lives no Windows
+
+**Túnel automático para lives** vem ligado por padrão nas configurações do
+GoLiveBypass. Com a conta Proton ou o arquivo WireGuard já configurado, transmita
+ou assista a uma live normalmente: o plugin inicia o túnel automaticamente antes
+de cada nova transmissão ou entrada em uma live, inclusive após reabrir o Discord.
+Quando o túnel é iniciado, retoma a sessão de conexão do Discord e aguarda sua
+confirmação antes de solicitar a live. Espera um segundo com todas as conexões
+de mídia solicitadas prontas e pausa o túnel
+sem reiniciar o Discord. Isso também vale quando você transmite e assiste ao mesmo
+tempo. A conexão direta permanece entre lives. A primeira preparação pode pedir
+autorização do Windows para controlar o serviço WireSock.
+
+O segundo é a margem de estabilidade antes de solicitar a pausa; o tempo que o
+Windows leva para parar o serviço é uma etapa adicional.
+
+Os toasts do AST avisam quando a VPN está sendo preparada para transmitir ou
+assistir, quando a conexão da live é solicitada e quando o túnel foi desligado
+para retornar à rede direta. Falhas aparecem como avisos de erro.
+
+Quando o AST não fica pronto, a live segue mesmo assim. Sem a conta Proton ou o
+arquivo WireGuard, ou com outro WireSock ativo, como o da GUI ou um WireSock seu,
+a live sai como sem o AST, sem aviso de erro. Sem a conta Proton ou o arquivo
+WireGuard, nem o aviso de preparação aparece. Quando o AST não consegue preparar o
+túnel, com uma leitura do WireSock incompleta, uma ativação que falha ou o serviço
+do plugin ligado ao lado de outro WireSock, a live sai pela conexão atual, e um
+aviso de erro diz o motivo. Se o túnel pode ter iniciado, a sessão de conexão do
+Discord é retomada antes do pedido da live. Se o Discord não confirma essa sessão
+em 30 segundos, ou se o plugin não responde, a live não sai, e o aviso pede para
+conferir o painel VPN. Com a VPN do plugin configurada, durante a otimização, a
+troca de rota ou o login Proton, a live não sai, e o aviso pede para aguardar essa
+operação. No primeiro login Proton, ainda sem a conta, ela sai como sem o AST.
+
+Quando o serviço WireSock do plugin já está configurado e o perfil não mudou, a
+autorização do Windows para controlar o serviço é pedida antes de ligar o túnel.
+Recusada no UAC, o túnel não liga, e a live sai pela conexão atual, com o aviso do
+motivo. Nos outros casos, ela é pedida depois de ligar o túnel. Sem a autorização
+depois de o túnel ligar, recusada no UAC ou com falha, o túnel não pausa depois da
+live. A live sai pelo túnel já ligado, e o aviso diz que a call fica na VPN até você
+usar **Restaurar rede**. A recusa fica guardada, e as lives seguintes não pedem a
+autorização de novo até você desmarcar a opção, desativar o plugin, usar
+**Restaurar rede** ou reabrir o Discord.
+
+Ao encerrar uma live, o plugin aguarda o gateway e a confirmação do Discord. Se a
+conexão cair durante o pedido, reenvia o encerramento após retomar a sessão, sem
+reativar a VPN. Quando o pedido da live nem chegou a sair, encerrada ou cancelada
+durante a preparação ou com a preparação que falhou, o encerramento segue como sem
+o AST, sem essa espera. Os logs `stream.stop` registram o envio e a confirmação.
+
+Você pode desligar a opção para manter o túnel ativo durante a live. Quem já a
+desligou continua com essa preferência preservada. Ao desmarcar a opção, desativar
+o plugin ou usar **Restaurar rede**, o plugin revoga a permissão de iniciar/parar o
+serviço WireSock que havia sido concedida ao usuário, também numa sessão anterior do
+Discord, e a próxima preparação pede de novo a autorização do Windows, com um UAC
+quando o serviço do plugin e o perfil continuam os mesmos, e com dois quando o
+perfil também precisa ser atualizado. Fechar o Discord não revoga a permissão.
+Desativar o plugin nas configurações revoga a permissão sem desligar a VPN do
+plugin, e a parada dela, no reinício do Discord ou em **Restaurar rede**, volta a
+pedir o UAC.
+O perfil que o serviço lê fica em `%ProgramData%\GoLiveBypass`, com
+acesso restrito a administradores e SYSTEM, e é reconfigurado no primeiro uso desta
+versão. Quando o perfil muda, com o Discord atualizado, outra rota, um perfil novo ou
+depois de uma ativação pelo painel, o próximo início do túnel pede a autorização do
+Windows de novo para atualizar essa cópia. Esse modo se aplica ao plugin Windows.
+GUI, Linux e macOS mantêm o comportamento anterior.
 
 ## Atualizações do plugin
 
@@ -60,6 +134,14 @@ as releases do repositório do projeto e instala somente o asset
 - A atualização nunca reinicia o Discord silenciosamente. Depois de uma atualização
   preparada, o painel informa que é necessário fazer um **reload/recarregar manualmente o
   Discord** para executar a nova versão; faça isso fora de uma chamada quando for possível.
+- A abertura que aplica a atualização troca os arquivos com o processo principal do
+  Discord já carregado, e ele continua na versão anterior até o Discord reiniciar de novo,
+  por completo. A janela passa para a versão nova quando recarrega, mas fechar e abrir a
+  janela não muda o processo principal. Quando a janela roda uma versão nova sobre o
+  processo principal anterior, o plugin avisa e oferece o botão **Reiniciar Discord**, que
+  também fica no topo do painel do plugin. No Windows, sair pela opção **Sair do Discord**
+  na bandeja e abrir de novo também resolve. Até lá, o que depende do processo principal
+  novo fica desligado, como o AST para quem vem de uma versão sem ele.
 
 As preferências do plugin ficam no próprio checkout do Vencord/Equicord e não são
 compartilhadas com a GUI Electron ou com o standalone. Atualizar o plugin não atualiza a

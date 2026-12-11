@@ -442,11 +442,14 @@ export class PluginVpnController {
         return this.serial(async () => {
             if (!isWindows() || this.state !== "inactive" || fs.existsSync(this.ownerPath)) return false;
             const raw = this.fastStartProfile();
-            if (raw === null || !await windows.canFastStartWireSock(this.serviceConfigPath)) return false;
+            if (raw === null) return false;
+            const apps = this.discordAllowedApps();
+            if (!windows.isPublishedServiceProfileCurrent(this.serviceConfigPath, raw, apps, allowedIps)) return false;
+            if (!await windows.canFastStartWireSock(windows.streamTunnelServiceConfigPath())) return false;
 
             const owner = await this.acquireOwnership(windows.INACTIVE_WIRESOCK_INSPECTION);
             this.goLiveAllowedIps = allowedIps;
-            if (await windows.fastStartWireSock(this.serviceConfigPath, raw, this.discordAllowedApps(), allowedIps)) {
+            if (await windows.fastStartWireSock(this.serviceConfigPath, raw, apps, allowedIps)) {
                 this.discordPid = process.pid;
                 this.state = "active";
                 return true;
@@ -462,7 +465,7 @@ export class PluginVpnController {
         const settings = this.settings();
         const usable = settings.mode === "custom"
             ? fs.existsSync(this.customProfilePath)
-            : Boolean(settings.protonUsername) && this.protonProfileMatches(settings.protonUsername, this.protonProfileSelection(settings));
+            : Boolean(settings.protonUsername) && this.protonProfileReusable(settings.protonUsername, this.protonProfileSelection(settings));
         if (!usable) return null;
         const raw = fs.readFileSync(settings.mode === "custom" ? this.customProfilePath : this.profilePath, "utf8");
         return windows.validateWireGuardProfile(raw).valid ? raw : null;
@@ -1112,7 +1115,7 @@ export class PluginVpnController {
         return proton.getProtonPlan(this.dataDir, normalizeUsername(username), this.options.log);
     }
 
-    public logoutProton(): Promise<{ success: boolean; error?: string }> {
+    public logoutProton(): Promise<{ success: boolean; error?: string; warning?: string }> {
         this.cancelProtonRouteSelection();
         return this.serial(async () => {
             const owner = this.readOwner();
@@ -1140,6 +1143,12 @@ export class PluginVpnController {
                 if (settings.mode === "proton") this.clearProtonArtifacts();
                 // Sem conta não há catálogo válido: medição e seleção pendente somem juntas.
                 this.invalidateRouteMeasurement();
+                // No Windows, o serviço do plugin lê uma cópia do perfil no ProgramData, e só o
+                // administrador a apaga: o UAC vem quando a cópia existe. Com ele, o serviço que lê a
+                // cópia fica desativado até a próxima publicação. Com o UAC recusado ou com falha, o
+                // logout já terminou, e o aviso diz que a cópia não foi apagada.
+                if (settings.mode === "proton" && isWindows() && await windows.removeServiceProfileCopy(this.options.log) !== "ok")
+                    return { success: true, warning: "The profile copy in ProgramData wasn't removed." };
                 return { success: true };
             } catch (error) {
                 this.options.log("warn", "não consegui concluir o logout Proton", { erro: errorMessage(error) });
@@ -1933,6 +1942,8 @@ export class PluginVpnController {
         this.diagnosticGeneration++;
         let owner: VpnOwnerRecord | null = null;
         let started = false;
+        // A ativação chegou ao início do serviço, que pode ter rodado mesmo quando falha.
+        let serviceAttempted = false;
         try {
             await this.migrateGuiState();
             owner = await this.acquireOwnership(existing);
@@ -1941,7 +1952,7 @@ export class PluginVpnController {
             if (settings.mode === "proton") {
                 if (!settings.protonUsername) throw new Error("Sign in to Proton before turning it on.");
                 const selection = this.protonProfileSelection(settings);
-                if (!fs.existsSync(this.profilePath) || !this.protonProfileMatches(settings.protonUsername, selection) || this.protonProfileOnExcludedRoute(selection)) {
+                if (!this.protonProfileReusable(settings.protonUsername, selection)) {
                     const generated = await proton.generateOptimalProtonConfig(this.dataDir, {
                         username: settings.protonUsername,
                         country: selection.country,
@@ -1976,18 +1987,22 @@ export class PluginVpnController {
                     const takeover = await windows.stopManagedWireSock(this.serviceConfigPath, this.guiConfigPath, this.options.log);
                     if (!takeover.stopped) throw new Error(takeover.error || "Taking over the GoLiveBypass instance failed.");
                 }
+                serviceAttempted = true;
                 try {
                     startedResult = await windows.startWireSockService(this.serviceConfigPath, raw, apps, this.options.log, this.goLiveAllowedIps ?? undefined);
                 } catch (startError) {
                     // Uma instância gerenciada pode reaparecer entre o preflight e a
                     // instalação do serviço (a GUI reativa sozinha). Um único retry com
-                    // nova retomada; nada de loop.
-                    const reinspect = this.inspectWindows();
-                    const managedAgain = reinspect.reliable && reinspect.active && !reinspect.owned
-                        && (reinspect.origin === "gui" || reinspect.origin === "managed");
-                    if (attempt === 0 && managedAgain) {
-                        this.options.log("warn", "instância gerenciada reapareceu durante a ativação; retomando de novo", { mode: "diagnostic-only" });
-                        continue;
+                    // nova retomada; nada de loop. Como no preflight, só a ativação
+                    // explícita (`relaunch`) retoma a GUI: restaurações internas falham sem parar o túnel dela.
+                    if (attempt === 0 && relaunch) {
+                        const reinspect = this.inspectWindows();
+                        const managedAgain = reinspect.reliable && reinspect.active && !reinspect.owned
+                            && (reinspect.origin === "gui" || reinspect.origin === "managed");
+                        if (managedAgain) {
+                            this.options.log("warn", "instância gerenciada reapareceu durante a ativação; retomando de novo", { mode: "diagnostic-only" });
+                            continue;
+                        }
                     }
                     throw startError;
                 }
@@ -2014,13 +2029,32 @@ export class PluginVpnController {
         } catch (error) {
             this.stopWatchdog();
             const currentInspection = this.inspectWindows();
+            const ownsCurrentTunnel = sameOwnership(this.ownershipToken, this.readOwner());
+            // O serviço do plugin ficou ligado ao lado de outro WireSock: o script que o iniciou não
+            // conseguiu pará-lo (`residual`), ou, depois do início, a leitura de agora mostra os
+            // dois. A parada daqui recusa uma leitura com WireSock alheio, e soltar o lock deixaria
+            // o serviço ligado sem dono. Fica a recuperação manual, com o lock.
+            const failure = error as { residual?: unknown; serviceStarted?: unknown } | null;
+            if (failure?.residual === true || (serviceAttempted && ownsCurrentTunnel && windows.ownWireSockBesideOther(currentInspection))) {
+                const message = errorMessage(error);
+                await this.removeProbe({ sweep: false });
+                this.state = "recovery_required";
+                this.setDiagnostic("wireguard", false, message);
+                this.options.log("error", "ativação deixou o serviço WireSock próprio ao lado de outro WireSock; lock mantido para recuperação manual", {
+                    erro: message,
+                    origem: currentInspection.reliable ? currentInspection.origin : "unknown",
+                });
+                return { success: false, state: this.state, error: message };
+            }
             // Só derruba o túnel que ESTA tentativa criou. Quando o erro é o conflito com
             // outra instância viva (claimActiveOwnership recusa o lock alheio), o WireSock
             // ativo é dela: derrubá-lo aqui destruía uma VPN que estava funcionando e ainda
             // alimentava o ciclo de reinício -- o boot seguinte via a rede caída, reativava
-            // com relaunch e o Discord reiniciava de novo.
-            const ownsCurrentTunnel = sameOwnership(this.ownershipToken, this.readOwner());
-            if (started || (currentInspection.reliable && currentInspection.active && currentInspection.owned && ownsCurrentTunnel)) {
+            // com relaunch e o Discord reiniciava de novo. O serviço que a retomada ou a
+            // publicação iniciaram sem se confirmar (`serviceStarted`) também é desta tentativa:
+            // com a leitura desconhecida, a parada recusa e o lock fica, em vez de soltar um
+            // serviço que pode estar ligado. Uma leitura confiável já diz se ele está ligado.
+            if (started || (failure?.serviceStarted === true && !currentInspection.reliable) || (currentInspection.reliable && currentInspection.active && currentInspection.owned && ownsCurrentTunnel)) {
                 const cleanup = await windows.stopOwnedWireSock(this.serviceConfigPath, this.options.log);
                 if (!cleanup.stopped) {
                     await this.removeProbe({ sweep: false });
@@ -3122,6 +3156,11 @@ export class PluginVpnController {
         }
     }
 
+    /** O perfil Proton salvo serve à conta e à rota escolhidas, e a ativação no Windows não gera outro. */
+    private protonProfileReusable(username: string, selection: ProtonProfileSelection): boolean {
+        return fs.existsSync(this.profilePath) && this.protonProfileMatches(username, selection) && !this.protonProfileOnExcludedRoute(selection);
+    }
+
     // Um perfil automático salvo antes da exclusão não pode manter o usuário numa rota excluída.
     // A rota que ele escolheu à mão fica como está.
     private protonProfileOnExcludedRoute(selection: ProtonProfileSelection): boolean {
@@ -3157,6 +3196,9 @@ export class PluginVpnController {
     private clearProtonArtifacts(): void {
         for (const target of [this.profilePath, this.serviceConfigPath, this.profileAccountPath])
             fs.rmSync(target, { force: true });
+        // Sem o registro, a próxima ativação publica de novo em vez de retomar uma cópia que o logout
+        // apagou do ProgramData.
+        fs.rmSync(path.join(this.dataDir, windows.PUBLISHED_SERVICE_PROFILE_FILE), { force: true });
         this.clearActiveRoute();
         this.probePath = undefined;
     }

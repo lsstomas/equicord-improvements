@@ -89,6 +89,8 @@ Local revision `2.0.13-improvements.1` reads Windows service state without relyi
 
 Local revision `2.0.13-improvements.2` brings the VPN layer up to upstream 2.0.21: the Proton helper that Proton still accepts, WireSock 3.8.2.1 (attachments no longer vanish on routes that fragment packets) and retries on a failed WireSock download. The first Go Live after updating replaces WireSock, so Windows asks for permission once.
 
+Local revision `2.0.13-improvements.3` merges all upstream GoLiveBypass files to 2.0.22 while keeping the Go Live switch and top-bar panel. On Windows, the WireSock service now reads a protected profile copy in `%ProgramData%\GoLiveBypass` (cleaned up on Proton sign-out), rejects user-writable SDK installs and WireGuard hook directives, handles UAC cancellations and typographic apostrophes in paths cleanly, and runs WireSock checks off Discord's main thread. It also warns if Discord was reloaded without a full restart, adds the option to avoid free Mexico routes, and brings in upstream's Linux and Flatpak fixes. The first Go Live after updating migrates the service profile to ProgramData, so Windows asks for permission once.
+
 To reopen setup after **Set up later**, use **Run setup** in the plugin settings, the toolbox or the panel's **Advanced** tab.
 
 ## Recent compatibility fixes

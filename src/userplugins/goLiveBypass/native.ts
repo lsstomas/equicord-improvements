@@ -6,7 +6,7 @@
 
 import { RendererSettings } from "@main/settings";
 import { AsyncLocalStorage } from "async_hooks";
-import { execFile, execFileSync, spawn } from "child_process";
+import { execFile, execFileSync, spawn, type ChildProcess } from "child_process";
 import { createHash, randomUUID } from "crypto";
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type OpenDialogOptions, session } from "electron";
 import {
@@ -42,6 +42,7 @@ import {
     interpretarResposta,
     interpretarStatusDeBloqueio,
     limparEntradaDoRenderer,
+    montarAmbiente,
     montarLog,
     montarMeta,
     montarPayload,
@@ -54,7 +55,7 @@ import {
 } from "./bug-report";
 import { GoLive, shouldStartAtBoot } from "./go-live";
 import { resolveWindowsPnpmBuildCommand } from "./plugin-build";
-import { createOperationId, createPluginLogger, type PluginLogContext,trimJsonlTailByBytes } from "./plugin-log";
+import { createOperationId, createPluginLogger, formatarLinhaDoArquivo, montarResumoDoPlugin, pendingNamespaceRelaunch, type PluginLogContext, trimJsonlTailByBytes } from "./plugin-log";
 import {
     choosePluginRelease,
     comparePluginVersions,
@@ -68,17 +69,21 @@ import {
     DEFAULT_AUTH_PROMPT_TIMEOUT_MS,
     findSystemBinary,
     GOLIVE_PLUGIN_LINUX_NAMESPACE,
+    hostEnvironmentFromFlatpak,
     isFlatpak as isLinuxFlatpak,
     isProcessInNamespace,
     isValidLinuxName,
     linuxAuthorizationGuidance,
+    linuxEnvironmentSnapshot,
+    relaunchEnvironment,
     waitForFile,
 } from "./vpn-linux";
+import { installerFolderDiagnosis, windowsEnvironmentSnapshot } from "./vpn-windows";
 import * as proton from "./vpn-proton";
 import { disposeWireSockSnapshotWorker } from "./vpn-snapshot-worker";
 import { safeDiagnosticDetail } from "./vpn-types";
 
-const PLUGIN_VERSION = "2.0.13-improvements.2";
+const PLUGIN_VERSION = "2.0.13-improvements.3";
 const PLUGIN_ASSET = "goLiveBypass-vencord.zip";
 const PLUGIN_CHECKSUM_ASSET = `${PLUGIN_ASSET}.sha256`;
 const GITHUB_RELEASES_URL = "https://api.github.com/repos/bezumiya/GoLiveBypass/releases?per_page=20";
@@ -156,13 +161,17 @@ export function findLinuxNetnsLauncher(preferredCandidates?: string[], materiali
     try { return proton.materializeEmbeddedLinuxAsset("netns-launcher", materializeDirectory); } catch {}
     throw new Error("The Linux namespace launcher wasn't found in the plugin package.");
 }
+// Script root que grava o launcher a partir do stdin. O stdin chega como socket (o libuv usa
+// socketpair e o flatpak-spawn repassa o fd), e `install ... /dev/stdin` falhava com "cannot
+// open '/dev/stdin': No such device or address": o relaunch Flatpak nunca passava daqui. Ler o
+// fd 0 com `cat` funciona com socket; o rm + noclobber evita gravar por cima de algo existente.
+const FLATPAK_LAUNCHER_WRITE_SCRIPT = 'rm -f -- "$1" && umask 077 && set -C && cat > "$1" && chmod 700 -- "$1"';
+
 async function installFlatpakNetnsLauncher(flatpakSpawn: string, pkexec: string, launcher: string, uid: number): Promise<string> {
-    const install = findSystemBinary("install");
-    if (!install) throw new Error("The 'install' utility wasn't found on the host to prepare the Flatpak relaunch.");
     const destination = `/run/user/${uid}/golivebypass-netns-launcher-${process.pid}-${Date.now()}`;
     const payload = readFileSync(launcher);
     const { promise, resolve, reject } = Promise.withResolvers<string>();
-    const child = spawn(flatpakSpawn, ["--host", pkexec, install, "-m", "700", "/dev/stdin", destination], {
+    const child = spawn(flatpakSpawn, ["--host", pkexec, "/bin/sh", "-c", FLATPAK_LAUNCHER_WRITE_SCRIPT, "sh", destination], {
         stdio: ["pipe", "ignore", "pipe"],
     });
     let stderr = "";
@@ -402,6 +411,9 @@ function controllerSettings(): PluginSettingsRecord {
         protonCountry: typeof stored.protonCountry === "string" ? stored.protonCountry : "",
         protonFreeOnly: stored.protonFreeOnly !== false,
         protonAutoPing: stored.protonAutoPing !== false,
+        // Opção nova, desligada por padrão. O Vencord grava o padrão no settings.json quando a opção
+        // é lida, então o antigo `protonAvoidFreeMexico: true` salvo não diz se a pessoa escolheu.
+        protonAvoidFreeMexico: stored.protonExcludeFreeMexico === true,
     };
 }
 
@@ -430,6 +442,26 @@ function eventForMessage(message: string): string {
     if (lower.includes("updater") || lower.includes("update")) return "updater.event";
     if (lower.includes("proton") || lower.includes("autenticação") || lower.includes("sessão")) return "proton.event";
     return "legacy.message";
+}
+
+// Retrato do ambiente que vai no log (env.snapshot, uma vez por abertura) e nos metadados do relato.
+// O fuso é só o deslocamento ("-03:00"): o texto do relato sai no horário local e o plugin-vpn.log, em UTC.
+function pluginEnvironmentSnapshot(): Record<string, string> {
+    let base: Record<string, string | boolean> = { so: process.platform };
+    try {
+        if (process.platform === "linux") base = linuxEnvironmentSnapshot();
+        else if (process.platform === "win32") base = windowsEnvironmentSnapshot();
+    } catch {
+        // Diagnóstico nunca impede o plugin de abrir.
+    }
+    const offset = -new Date().getTimezoneOffset();
+    const pad = (value: number) => String(Math.floor(value)).padStart(2, "0");
+    const fuso = `${offset >= 0 ? "+" : "-"}${pad(Math.abs(offset) / 60)}:${pad(Math.abs(offset) % 60)}`;
+    // Nome do app (vesktop, discord, equibop…): no Nix o executável se chama só "electron".
+    let nomeApp = "";
+    try { nomeApp = app.getName(); } catch { nomeApp = ""; }
+    const cliente = (nomeApp || basename(process.execPath).replace(/\.exe$/i, "")).toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 32) || "desconhecido";
+    return montarAmbiente({ ...base, cliente, fuso });
 }
 
 function log(level: "info" | "warn" | "error", message: string, data?: Record<string, unknown>): void {
@@ -477,6 +509,36 @@ function runLogOperation<T>(prefix: string, operation: () => Promise<T> | T): Pr
     });
 }
 
+/**
+ * O cliente reiniciado não pode herdar um pipe nosso. Depois da confirmação deste
+ * relançamento o processo atual sai (`app.exit`), o pipe quebra, e qualquer aviso do
+ * processo principal do cliente novo vira EPIPE fatal ("A JavaScript error occurred in
+ * the main process" — relato real). O stderr vai para um arquivo temporário: ele guarda
+ * o diagnóstico do relaunch até a confirmação e depois é removido; o cliente continua
+ * com o descritor, já sem nome, então nada cresce no disco.
+ */
+function spawnRelaunchDetached(command: string, args: string[], env?: NodeJS.ProcessEnv) {
+    const diagnosticsPath = join(VPN_DATA_DIR, `.relaunch-stderr-${randomUUID()}.log`);
+    const diagnosticsFd = openSync(diagnosticsPath, "a", 0o600);
+    let child: ChildProcess;
+    try {
+        child = spawn(command, args, {
+            detached: true,
+            stdio: ["ignore", "ignore", diagnosticsFd],
+            env,
+        });
+    } finally {
+        closeSync(diagnosticsFd);
+    }
+    return {
+        child,
+        diagnostics: () => {
+            try { return readFileSync(diagnosticsPath, "utf8").slice(-1000); } catch { return ""; }
+        },
+        dispose: () => { try { rmSync(diagnosticsPath, { force: true }); } catch {} },
+    };
+}
+
 async function requestRelaunch(namespace: string | null): Promise<boolean> {
     if (process.platform !== "linux") {
         return false;
@@ -505,6 +567,12 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
     }
 
     const currentlyInNamespace = isProcessInNamespace();
+    // Só o relaunch PARA DENTRO do namespace grava GOLIVE_PLUGIN_LINUX_NAMESPACE no ambiente (o
+    // relaunch comum e o de saída não repassam). Ao restaurar, o controller apaga o namespace
+    // ANTES de pedir o relaunch; o isProcessInNamespace compara com /run/netns/<ns>, que já não
+    // existe, e caía no relaunch comum: o cliente novo herdava o namespace morto (só lo, nenhuma
+    // rota) e ficava sem internet. Para SAIR basta saber que o processo foi lançado lá dentro.
+    const launchedIntoNamespace = Boolean(process.env[GOLIVE_PLUGIN_LINUX_NAMESPACE]?.trim());
 
     const rawArgs = process.argv.slice(1);
     const clientArgs: string[] = [];
@@ -514,49 +582,11 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
         clientArgs.push(arg);
     }
 
-    const safeEnvKeys = [
-        "WAYLAND_DISPLAY",
-        "DISPLAY",
-        "XAUTHORITY",
-        "XDG_BACKEND",
-        "XDG_SESSION_TYPE",
-        "GDK_BACKEND",
-        "QT_QPA_PLATFORM",
-        "MOZ_ENABLE_WAYLAND",
-        "ELECTRON_OZONE_PLATFORM_HINT",
-        "OZONE_PLATFORM",
-        "DBUS_SESSION_BUS_ADDRESS",
-        "XDG_RUNTIME_DIR",
-        "XDG_CURRENT_DESKTOP",
-        "XDG_SESSION_DESKTOP",
-        "DESKTOP_SESSION",
-        "XDG_CONFIG_DIRS",
-        "XDG_DATA_DIRS",
-        "XDG_DATA_HOME",
-        "XDG_CONFIG_HOME",
-        "XDG_CACHE_HOME",
-        "PULSE_SERVER",
-        "PIPEWIRE_REMOTE",
-        "PIPEWIRE_LATENCY",
-        "HOME",
-        "USER",
-        "LOGNAME",
-        "PATH",
-        "LANG",
-        "LC_ALL",
-        "LC_MESSAGES",
-        "SHELL",
-        "TERM",
-        "TZ",
-    ];
-
-    const safeEnv: NodeJS.ProcessEnv = {};
-    for (const key of safeEnvKeys) {
-        const val = process.env[key];
-        if (typeof val === "string" && val.length > 0 && !/[\0\r\n]/.test(val)) {
-            safeEnv[key] = val;
-        }
-    }
+    // O ambiente do processo atual é o que o lançador da distro montou (no NixOS, o wrapper do
+    // Vesktop/Electron); relaunchEnvironment tira só segredos e marcas internas. No Flatpak o
+    // ambiente vai para o `flatpak run` do HOST: sem as variáveis do sandbox.
+    const sourceEnv = inFlatpak ? hostEnvironmentFromFlatpak(process.env) : process.env;
+    const safeEnv: NodeJS.ProcessEnv = relaunchEnvironment(sourceEnv);
 
     if (namespace) {
         safeEnv[GOLIVE_PLUGIN_LINUX_NAMESPACE] = namespace;
@@ -575,7 +605,7 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
         }
     }
 
-    if (!namespace && currentlyInNamespace) {
+    if (!namespace && (currentlyInNamespace || launchedIntoNamespace)) {
         const unitName = `golivebypass-relaunch-${Date.now()}`;
         if (inFlatpak) {
             const flatpakSpawn = findSystemBinary("flatpak-spawn");
@@ -654,7 +684,9 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
     }
 
     if (namespace) {
-        const directNativeLaunch = currentlyInNamespace && !inFlatpak;
+        // Só relança direto quando já está NESTE namespace; com env de outro namespace (ou de um
+        // que sumiu) o processo filho herdaria a rede errada, então passa pelo launcher.
+        const directNativeLaunch = isProcessInNamespace(namespace) && !inFlatpak;
         let temporaryHostLauncher: string | undefined;
         let temporaryHostLauncherAccepted = false;
         // Marcador combinado com o launcher (--confirm=): só existe depois que o novo processo
@@ -712,12 +744,8 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
                 }
             }
 
-            const child = spawn(command, spawnArgs, {
-                detached: true,
-                stdio: ["ignore", "ignore", "pipe"],
-                env: childEnv,
-            });
-            let stderrData = "";
+            const relaunch = spawnRelaunchDetached(command, spawnArgs, childEnv);
+            const child = relaunch.child;
             const { promise: falhaDoRelaunch, resolve: relatarFalha } = Promise.withResolvers<Error>();
             let falhaSettled = false;
             const relatarUmaVez = (error: Error) => {
@@ -725,7 +753,6 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
                 falhaSettled = true;
                 relatarFalha(error);
             };
-            child.stderr?.on("data", chunk => { stderrData = (stderrData + chunk.toString("utf8")).slice(-1000); });
             child.once("error", error => relatarUmaVez(error));
             child.once("close", (code, signal) => {
                 if (code === 0 || code === null) {
@@ -734,7 +761,7 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
                     relatarUmaVez(new Error("The relaunch ended before entering the namespace."));
                     return;
                 }
-                const detail = `${stderrData.trim()} (code ${code}, signal ${signal})`.trim();
+                const detail = `${relaunch.diagnostics().trim()} (code ${code}, signal ${signal})`.trim();
                 if (/AccessDenied|Portal call failed|Permission denied/i.test(detail)) {
                     relatarUmaVez(new Error(`The Flatpak client doesn't have permission to relaunch on the host. Grant it: flatpak override --user --talk-name=org.freedesktop.Flatpak ${flatpakId || "<app-id>"}`));
                     return;
@@ -748,6 +775,9 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
                 falhaDoRelaunch,
             ]);
             try { rmSync(confirmMarker, { force: true }); } catch {}
+            // O arquivo só existia para o diagnóstico do relaunch; o cliente o mantém aberto,
+            // já sem nome, então o conteúdo some quando ele fechar.
+            relaunch.dispose();
             if (resultado !== "confirmado") {
                 if (typeof resultado === "string") {
                     const guidance = linuxAuthorizationGuidance("pkexec", "pkexec");
@@ -782,22 +812,20 @@ async function requestRelaunch(namespace: string | null): Promise<boolean> {
             flatpakId!,
             ...clientArgs,
         ];
-        const child = spawn(flatpakSpawn, spawnArgs, {
-            detached: true,
-            stdio: ["ignore", "pipe", "pipe"],
-        });
+        const relaunch = spawnRelaunchDetached(flatpakSpawn, spawnArgs);
+        const child = relaunch.child;
         child.unref();
-        await new Promise<void>((resolve, reject) => {
-            let settled = false;
-            child.once("error", err => { if (!settled) { settled = true; reject(err); } });
-            child.once("exit", (code, signal) => {
-                if (!settled && code !== 0 && code !== null) {
-                    settled = true;
-                    reject(new Error(`Flatpak restart ended early (code: ${code}, signal: ${signal})`));
-                }
-            });
-            setTimeout(() => { if (!settled) { settled = true; resolve(); } }, 200);
+        const { promise: relancado, resolve, reject } = Promise.withResolvers<void>();
+        let settled = false;
+        child.once("error", err => { if (!settled) { settled = true; reject(err); } });
+        child.once("exit", (code, signal) => {
+            if (!settled && code !== 0 && code !== null) {
+                settled = true;
+                reject(new Error(`Flatpak restart ended early (code: ${code}, signal: ${signal})`));
+            }
         });
+        setTimeout(() => { if (!settled) { settled = true; resolve(); } }, 200);
+        await relancado.finally(relaunch.dispose);
     } else {
         if (!existsSync(process.execPath)) {
             throw new Error(`Discord client executable missing or unreachable: ${process.execPath}`);
@@ -1041,13 +1069,23 @@ export function shutdown(_: IpcMainInvokeEvent) {
     // chamadas em andamento. No Linux, contudo, um processo dentro de netns não consegue
     // voltar à rede host sem relaunch; portanto pedimos relaunch externo apenas no Linux.
     controller.cancelProtonLogin();
-    disposeWireSockSnapshotWorker();
     goLiveInstance?.dispose();
-    return runLogOperation("vpn-shutdown", () => controller.shutdown(process.platform === "linux"));
+    return runLogOperation("vpn-shutdown", () => controller.shutdown(process.platform === "linux"))
+        .finally(disposeWireSockSnapshotWorker);
 }
 
 export function restoreNetwork(_: IpcMainInvokeEvent) {
     return runLogOperation("vpn-restore", () => controller.restoreNetwork());
+}
+
+// O build do código que este processo carregou ao abrir o Discord. A janela lê o plugin do disco a cada
+// carregamento, e este processo não: depois de uma atualização, a janela recarregada sem reiniciar o
+// Discord roda o build novo sobre este código antigo, sem as funções novas dele. O renderer compara os
+// dois e pede o reinício. A marca é o BUILD_TIMESTAMP, que o Vencord e o Equicord gravam igual em todos
+// os arquivos de um mesmo build. A versão não serve: as duas constantes PLUGIN_VERSION são trocadas à
+// mão e já ficaram diferentes numa mesma release, o que pediria o reinício para sempre.
+export function getBridgeBuild(_: IpcMainInvokeEvent): number {
+    return BUILD_TIMESTAMP;
 }
 
 export function restartDiscord(_: IpcMainInvokeEvent) {
@@ -1130,7 +1168,10 @@ function lerCaudaDoLog(maxBytes = BUG_LOG_TAIL_BYTES): string {
         const pedaco = buffer.length > maxBytes ? buffer.subarray(buffer.length - maxBytes) : buffer;
         const texto = pedaco.toString("utf8");
         // O corte pode cair no meio de uma linha: descarta a primeira, parcial.
-        return pedaco.length < buffer.length ? texto.slice(texto.indexOf("\n") + 1) : texto;
+        const linhas = (pedaco.length < buffer.length ? texto.slice(texto.indexOf("\n") + 1) : texto).split(/\r?\n/);
+        // O arquivo é JSONL; o relato usa o texto do ring. Sem converter, complementoDaCauda não
+        // encontrava a primeira linha do ring e a cauda anterior a ele nunca entrava no relato.
+        return linhas.map(formatarLinhaDoArquivo).filter(Boolean).join("\n");
     } catch (error) {
         log("warn", "não consegui ler o log do plugin para o relato", { erro: error });
         return "";
@@ -1235,7 +1276,14 @@ export async function submitBugReport(_: IpcMainInvokeEvent, value: unknown): Pr
 
     const segredos = coletarSegredosLocais();
     const blocoDeLog = pedido.includeLogs
-        ? montarLog({ ring: pluginLogger.getLog(), caudaArquivo: lerCaudaDoLog(), sessao: pedido.session, segredos, token: BUG_API_TOKEN })
+        ? montarLog({
+            ring: pluginLogger.getLog(),
+            caudaArquivo: lerCaudaDoLog(),
+            sessao: pedido.session,
+            segredos,
+            token: BUG_API_TOKEN,
+            resumo: montarResumoDoPlugin(pluginLogger.milestones()),
+        })
         : "";
     const status = await controller.getStatusAsync();
     const meta = montarMeta({
@@ -1246,6 +1294,7 @@ export async function submitBugReport(_: IpcMainInvokeEvent, value: unknown): Pr
         estadoVpn: { state: status.state, active: status.active, owned: status.owned, generation: status.generation },
         modo: pluginSettings().vpnMode === "custom" ? "custom" : "proton",
         onboarding: pluginSettings().onboardingCompleted === true,
+        ambiente: pluginEnvironmentSnapshot(),
     });
 
     const montado = montarPayload({ titulo: pedido.title, descricao: pedido.description, log: blocoDeLog, meta, segredos, token: BUG_API_TOKEN });
@@ -1318,6 +1367,7 @@ export function getProtonSettings(_: IpcMainInvokeEvent) {
         protonCountry: settings.protonCountry,
         protonFreeOnly: settings.protonFreeOnly,
         protonAutoPing: settings.protonAutoPing,
+        protonAvoidFreeMexico: settings.protonAvoidFreeMexico,
         sessionUsername: proton.savedSessionUsername(VPN_DATA_DIR),
     };
 }
@@ -2871,6 +2921,9 @@ app.on("before-quit", event => {
     // (restore.catch(log).finally(app.quit)): o que falhou fica no log e o boot seguinte
     // adota owner.lock + WireSock para concluir a restauracao. Continuar vivo nao restaura
     // nada -- so esconde o erro e deixa o usuario sem conseguir fechar nem reabrir.
+    //
+    // O fechamento nao revoga a permissao do AST: a revogacao fica para a acao do usuario
+    // (desmarcar a opcao, desativar o plugin ou Restaurar rede), e o UAC dela seguraria o fechamento.
     void runLogOperation("vpn-shutdown", () => controller.shutdown(false))
         .then(result => {
             if (!result.success)
@@ -2893,18 +2946,40 @@ app.on("will-quit", () => {
     disposeWireSockSnapshotWorker();
 });
 
+export function describeUpdateRecoveryError(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    const mensagem = (error as { message?: unknown } | null)?.message;
+    return typeof mensagem === "string" && mensagem ? mensagem : String(error);
+}
+
 app.whenReady().then(async () => {
+    const relaunchPendente = process.platform === "linux" ? pendingNamespaceRelaunch(pluginLogger.records()) : null;
     log("info", `abrindo plugin VPN | ${process.platform} ${process.arch} | electron ${process.versions.electron}`);
     // Vem antes de tudo que demora: o gateway não pode conectar antes do túnel.
     const goLiveAtBoot = shouldStartAtBoot(pluginSettings()) ? goLive() : null;
     await goLiveAtBoot?.holdGateway();
     await goLiveAtBoot?.startFast().catch(error => log("warn", "caminho rápido do Go Live falhou", { erro: safeDiagnosticDetail(error, 300) }));
+    const ambiente = pluginEnvironmentSnapshot();
+    log("info", "env.snapshot", ambiente);
+    // O cliente relançado no namespace nunca abriu o plugin e este processo está fora dele: o relaunch
+    // morreu ao iniciar. Sem esta linha o log ficava mudo entre o relaunch e a reabertura manual.
+    if (relaunchPendente && !isProcessInNamespace()) {
+        log("warn", "relaunch.cliente_nao_subiu", {
+            namespace: relaunchPendente.namespace,
+            segundos_desde: Math.max(0, Math.round((Date.now() - Date.parse(relaunchPendente.at)) / 1000)),
+            operacao: relaunchPendente.operation_id,
+            motivo: "o cliente relançado no namespace não chegou a carregar o plugin; provável crash ao iniciar (no Linux, 'coredumpctl list' mostra se houve)",
+        });
+    }
+    // O plugin não conserta a pasta do sistema; só deixa explícito, já na abertura, que instalar ou
+    // atualizar o WireSock vai falhar e o que fazer à mão.
+    if (ambiente.msi_pasta_installer === "nao") log("warn", "env.windows_installer_ausente", { ...installerFolderDiagnosis(false) });
     try {
         const lock = acquirePluginUpdateLock();
         try { await recoverInterruptedPluginUpdate({ allowStaged: true }); }
         finally { releasePluginUpdateLock(lock); }
     } catch (error) {
-        log("warn", "não consegui concluir a recuperação de update interrompido", { erro: error });
+        log("warn", "não consegui concluir a recuperação de update interrompido", { erro: describeUpdateRecoveryError(error) });
     }
     // Capture antes de qualquer update automático: depois do preparo o
     // manifest do checkout pode estar novo, embora este processo ainda seja o

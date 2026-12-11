@@ -6,21 +6,10 @@
     },
     "goLiveBypass": {
         "repository": "https://github.com/bezumiya/GoLiveBypass.git",
-        "release": "v2.0.21",
-        "olderMergeBases": {
-            "v2.0.13": [
-                "COMO-INSTALAR.md",
-                "bug-report.ts",
-                "index.tsx",
-                "manifest.json",
-                "native.ts",
-                "plugin-log.ts",
-                "proton-manual-selection.ts",
-                "vpn-linux.ts"
-            ]
-        },
+        "release": "v2.0.22",
+        "olderMergeBases": {},
         "protonHelper": {
-            "url": "https://github.com/bezumiya/GoLiveBypass/releases/download/v2.0.21/proton-confgen-2.0.21-win-x64.exe",
+            "url": "https://github.com/bezumiya/GoLiveBypass/releases/download/v2.0.22/proton-confgen-2.0.22-win-x64.exe",
             "sha256": "d25016f174266d74d4a567010d56c1d6db70addf2b68014710241cdf11e445ef"
         }
     }

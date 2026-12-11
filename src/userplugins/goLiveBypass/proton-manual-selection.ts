@@ -323,6 +323,7 @@ export type ProtonLoginPresentationCode =
     | "SESSION_PERSISTENCE"
     | "HELPER_ERROR"
     | "CONFIGURATION_ERROR"
+    | "APP_VERSION_UNSUPPORTED"
     | "UNKNOWN";
 
 export interface ProtonLoginPresentation {
@@ -330,6 +331,12 @@ export interface ProtonLoginPresentation {
     /** Só a credencial explicitamente rejeitada devolve o foco ao campo de senha. */
     focusPassword: boolean;
 }
+
+/**
+ * A Proton recusou a versão do app (código 5003): nem a senha nem uma nova
+ * tentativa resolvem. Mesma frase no login e no status da sessão guardada.
+ */
+export const PROTON_APP_VERSION_UNSUPPORTED_MESSAGE = "Proton no longer accepts this version of GoLiveBypass. Update GoLiveBypass to continue.";
 
 const PROTON_LOGIN_MESSAGES: Record<ProtonLoginPresentationCode, string> = {
     INVALID_CREDENTIALS: "Wrong username or password. Check them and try again.",
@@ -345,6 +352,7 @@ const PROTON_LOGIN_MESSAGES: Record<ProtonLoginPresentationCode, string> = {
     SESSION_PERSISTENCE: "Sign-in worked, but the plugin couldn't reach secure session storage.",
     HELPER_ERROR: "The ProtonVPN component failed before finishing sign-in. Restart Discord and try again.",
     CONFIGURATION_ERROR: "The plugin configuration is incomplete or incompatible.",
+    APP_VERSION_UNSUPPORTED: PROTON_APP_VERSION_UNSUPPORTED_MESSAGE,
     UNKNOWN: "Proton refused or didn't finish the sign-in for an unknown reason.",
 };
 

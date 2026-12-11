@@ -21,9 +21,11 @@ const valid = () => ({
 
 assert.deepEqual(validateUpstream(valid()), []);
 
-// The repository's own file passes and keeps the files that weren't merged past v2.0.13 on that base.
+// The repository's own file passes, and olderMergeBases overrides are resolved when present.
+assert.equal(mergeBaseOf(valid(), "native.ts"), "v2.0.13");
 const pins = readUpstream();
-assert.equal(mergeBaseOf(pins, "native.ts"), "v2.0.13");
+assert.deepEqual(validateUpstream(pins), []);
+assert.equal(mergeBaseOf(pins, "native.ts"), pins.goLiveBypass.release);
 assert.equal(mergeBaseOf(pins, "vpn-windows.ts"), pins.goLiveBypass.release);
 assert.equal(fieldOf(pins, "equicord.commit"), pins.equicord.commit);
 assert.throws(() => fieldOf(pins, "equicord.missing"), /no field equicord\.missing/);

@@ -25,6 +25,7 @@ import {
     formatProtonRoutePing,
     isProtonRouteSelectable,
     mergeProtonRouteCatalog,
+    PROTON_APP_VERSION_UNSUPPORTED_MESSAGE,
     protonLoginPresentation,
     type ProtonRouteCandidate,
     type ProtonRouteCatalogEntry,
@@ -48,10 +49,10 @@ import {
 import { formatVpnRouteSummary, protonUsernamesMatch, safeDiagnosticDetail, type VpnPlatform, type VpnRouteInfo, vpnRouteStateLabel, type VpnState } from "./vpn-types";
 
 // Ajuste local: o Equicord atual trocou showToast(texto, tipo) por showToast({ text, variant }).
-// A API nova não renderiza componente, então os avisos "custom" mostram apenas o texto.
-function showToast(text: string, type: "success" | "failure" | "custom", options?: { position?: number; duration?: number; component?: React.ReactNode; }) {
+// A API nova não renderiza componente, então os avisos "custom" mostram o texto de fallback quando existe.
+function showToast(text: string, type: "message" | "success" | "failure" | "custom", options?: { position?: number; duration?: number; component?: React.ReactNode; fallback?: string; }) {
     showDiscordToast({
-        text,
+        text: type === "custom" && options?.fallback ? options.fallback : text,
         variant: type === "failure" ? "critical" : type === "success" ? "success" : "default",
         ...(options?.duration === undefined ? {} : { duration: options.duration }),
     });
@@ -146,7 +147,7 @@ const GatewayConnectionStore: { isConnected(): boolean; } = findStoreLazy("Gatew
 
 const VIDEO_GUARD = "2026-08-video-guard";
 
-const PLUGIN_VERSION = "2.0.13-improvements.2";
+const PLUGIN_VERSION = "2.0.13-improvements.3";
 const PLUGIN_UPDATE_STATUS_POLL_INTERVAL_MS = 15_000;
 const PLUGIN_UPDATE_STATUS_TIMEOUT_MS = 10_000;
 const PLUGIN_UPDATE_CHECK_TIMEOUT_MS = 2 * 60_000 + 15_000;
@@ -371,6 +372,7 @@ function notifyPluginUpdateFailure(current: unknown, channel: unknown, error: un
         position: 1 /* Discord ToastPosition.BOTTOM */,
         duration: 15_000,
         component: <PluginUpdateFailureToast currentVersion={context.currentVersion} channel={context.channel} error={context.detail} lifecycleGeneration={pluginLifecycleGeneration} />,
+        fallback: "GoLiveBypass update failed. Open the plugin panel to see why and try again.",
     });
 }
 
@@ -386,15 +388,56 @@ function notifyPendingPluginUpdate(current: unknown, version: unknown, channel: 
         position: 1 /* Discord ToastPosition.BOTTOM */,
         duration: 15_000,
         component: <PluginUpdateToast currentVersion={currentVersion} availableVersion={version} channel={normalizedChannel} lifecycleGeneration={pluginLifecycleGeneration} />,
+        fallback: `GoLiveBypass ${version} is available. Update from the plugin panel.`,
+    });
+}
+
+/**
+ * A janela lê o plugin do disco a cada carregamento, e o processo principal só ao abrir o Discord. A
+ * atualização aplicada na abertura do Discord troca o plugin no disco com o processo principal já
+ * carregado: a janela recarregada depois disso, sem reiniciar o Discord, roda o build novo sobre a
+ * bridge anterior, sem as funções novas dela. Os dois lados comparam o BUILD_TIMESTAMP, igual em
+ * todos os arquivos de um mesmo build do Vencord e do Equicord. A bridge sem getBridgeBuild é de
+ * uma versão anterior a esta. Null quando não há como saber.
+ */
+function pluginBridgeOutdated(): Promise<boolean | null> {
+    const native = Native;
+    if (!native) return Promise.resolve(null);
+    if (typeof native.getBridgeBuild !== "function") return Promise.resolve(true);
+    return withTimeout(
+        () => native.getBridgeBuild(),
+        PLUGIN_UPDATE_STATUS_TIMEOUT_MS,
+        "Timed out checking the main process build.",
+    ).then(build => build !== BUILD_TIMESTAMP, () => null);
+}
+
+// Uma vez por início do plugin: a bridge só muda com o Discord reiniciado, que recarrega a janela também.
+function notifyOutdatedPluginBridge(lifecycleGeneration: number): void {
+    void pluginBridgeOutdated().then(outdated => {
+        if (!outdated || lifecycleGeneration !== pluginLifecycleGeneration) return;
+        record(`plugin.bridge | janela v${PLUGIN_VERSION} sobre o processo principal de outro build; pedindo o reinício do Discord`);
+        showToast("GoLiveBypass update", "custom", {
+            position: 1 /* Discord ToastPosition.BOTTOM */,
+            duration: 15_000,
+            component: <PluginRestartToast lifecycleGeneration={lifecycleGeneration} />,
+            fallback: "GoLiveBypass: restart Discord completely to finish loading the update.",
+        });
+    }).catch(error => {
+        if (lifecycleGeneration === pluginLifecycleGeneration) recordRendererError("Failed to check the main process build", error);
     });
 }
 
 function schedulePluginUpdateStatusObservation(lifecycleGeneration: number): void {
     if (updateCheckTimer !== null) clearTimeout(updateCheckTimer);
+    let bridgeChecked = false;
 
     const observe = () => {
         updateCheckTimer = null;
         if (lifecycleGeneration !== pluginLifecycleGeneration) return;
+        if (!bridgeChecked) {
+            bridgeChecked = true;
+            notifyOutdatedPluginBridge(lifecycleGeneration);
+        }
         const scheduleNext = () => {
             if (lifecycleGeneration !== pluginLifecycleGeneration) return;
             updateCheckTimer = setTimeout(observe, PLUGIN_UPDATE_STATUS_POLL_INTERVAL_MS);
@@ -487,7 +530,7 @@ interface ProtonSessionCheck {
     valid: boolean;
     username?: string;
     expiresIn?: string;
-    code?: "INVALID_SESSION" | "NETWORK_ERROR" | "TIMEOUT" | "MISSING_EXECUTABLE" | "SESSION_PERSISTENCE" | "UNKNOWN";
+    code?: "INVALID_SESSION" | "NETWORK_ERROR" | "TIMEOUT" | "MISSING_EXECUTABLE" | "SESSION_PERSISTENCE" | "APP_VERSION_UNSUPPORTED" | "UNKNOWN";
     error?: string;
 }
 
@@ -517,9 +560,32 @@ function protonSessionStatusTitle(code: ProtonSessionCheck["code"]): string {
             return "Session storage unavailable";
         case "INVALID_SESSION":
             return "Session needs to be renewed";
+        // A sessão continua guardada; a mensagem de atualização já é o status inteiro.
+        case "APP_VERSION_UNSUPPORTED":
+            return PROTON_APP_VERSION_UNSUPPORTED_MESSAGE;
         default:
             return "Couldn't check the session";
     }
+}
+
+/** Complemento do título: o detalhe da verificação, salvo quando o título já diz tudo. */
+function protonSessionStatusDetail(session: ProtonSessionCheck): string {
+    return session.error && session.code !== "APP_VERSION_UNSUPPORTED" ? ` · ${session.error}` : "";
+}
+
+/**
+ * Sem senha não há o que tentar. O motivo pelo qual a sessão guardada não serve
+ * entra na mensagem, sem chamá-la de expirada: pode ser armazenamento local, rede
+ * ou helper. A versão recusada pela Proton não se resolve com senha.
+ */
+function protonMissingPasswordMessage(session: ProtonSessionCheck | null): string {
+    if (session && !session.valid && session.code === "APP_VERSION_UNSUPPORTED") return PROTON_APP_VERSION_UNSUPPORTED_MESSAGE;
+    const detail = session && !session.valid && session.code && session.code !== "INVALID_SESSION"
+        ? (session.error || protonSessionStatusTitle(session.code))
+        : null;
+    return detail
+        ? `${detail} Enter your password to sign in again.`
+        : "Enter your password to start a new session or renew this one.";
 }
 
 type OnboardingPage = "account" | "route" | "ready";
@@ -1375,15 +1441,7 @@ function PluginOnboardingModal({ modalProps, onClosed }: { modalProps: RenderMod
             let verified = session?.valid && typeof session.username === "string" && protonUsernamesMatch(session.username, username) ? session : null;
             if (!verified) {
                 if (!password) {
-                    // Sem senha não há o que tentar. O motivo pelo qual a sessão
-                    // guardada não serve entra na mensagem, sem chamá-la de
-                    // expirada: pode ser armazenamento local, rede ou helper.
-                    const detail = session && !session.valid && session.code && session.code !== "INVALID_SESSION"
-                        ? (session.error || protonSessionStatusTitle(session.code))
-                        : null;
-                    setError(detail
-                        ? `${detail} Enter your password to sign in again.`
-                        : "Enter your password to start a new session or renew this one.");
+                    setError(protonMissingPasswordMessage(session));
                     return;
                 }
                 const loginRequestId = `plugin-onboarding-login-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -1681,7 +1739,7 @@ function PluginOnboardingModal({ modalProps, onClosed }: { modalProps: RenderMod
                             <TextInput value={twoFactorCode} onChange={setTwoFactorCode} placeholder="2FA code (if asked)" aria-label="2FA code (if asked)" disabled={busy} />
                             {sessionLoading && <Paragraph>Checking the saved session…</Paragraph>}
                             {!sessionLoading && session?.valid && <Paragraph><strong>Session valid</strong>{session.expiresIn ? ` · expires ${session.expiresIn}` : ""}. You can continue without typing your password.</Paragraph>}
-                            {!sessionLoading && session && !session.valid && <Paragraph><strong>{protonSessionStatusTitle(session.code)}</strong>{session.error ? ` · ${session.error}` : ""}</Paragraph>}
+                            {!sessionLoading && session && !session.valid && <Paragraph><strong>{protonSessionStatusTitle(session.code)}</strong>{protonSessionStatusDetail(session)}</Paragraph>}
                             {error && <Paragraph role="alert" aria-live="assertive"><strong>{error}</strong></Paragraph>}
                             {!!username.trim() && !sessionLoading && <Button onClick={() => void checkSession(username)} disabled={busy}>Check session again</Button>}
                             <Button onClick={() => switchVpnMode("custom")} disabled={busy || sessionLoading}>
@@ -1769,16 +1827,72 @@ function openPluginOnboarding() {
     }
 }
 
-function AboutPlugin() {
+function pluginRestartDetail(): string {
+    return `GoLiveBypass v${PLUGIN_VERSION} was installed, but it only finishes loading after Discord restarts completely. Closing and reopening the window isn't enough.`;
+}
+
+// O reinício só sai do clique no botão.
+function PluginRestartToast({ lifecycleGeneration }: { lifecycleGeneration: number; }) {
+    const [dismissed, setDismissed] = useState(false);
+    const dismiss = React.useCallback(() => setDismissed(true), []);
+
+    useEffect(() => {
+        pluginUpdateOverlayDismissers.add(dismiss);
+        return () => { pluginUpdateOverlayDismissers.delete(dismiss); };
+    }, [dismiss]);
+
+    if (dismissed || lifecycleGeneration !== pluginLifecycleGeneration) return null;
+
+    return (
+        <div
+            role="status"
+            aria-live="polite"
+            onClick={event => event.stopPropagation()}
+            style={{
+                width: "min(360px, calc(100vw - 32px))",
+                padding: "16px",
+                borderRadius: "8px",
+                background: "var(--background-floating)",
+                border: "1px solid var(--background-modifier-accent)",
+                boxShadow: "var(--elevation-high)",
+            }}
+        >
+            <Paragraph><strong>Restart Discord to finish updating</strong></Paragraph>
+            <Paragraph>{pluginRestartDetail()}</Paragraph>
+            <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+                <Button onClick={dismiss}>Later</Button>
+                <Button onClick={() => { dismiss(); reloadForPreparedPluginUpdate(); }}>Restart Discord</Button>
+            </div>
+        </div>
+    );
+}
+
+// O mesmo aviso no topo do painel, para quem dispensou o do início ou usa uma versão que só mostra texto.
+function PluginRestartNotice() {
+    const [outdated] = useAwaiter(pluginBridgeOutdated, { fallbackValue: false });
+    if (!outdated) return null;
     return (
         <section>
-            <Paragraph>Turn the bypass on or off and check its status from the panel. You can also open it from the shield icon at the top of Discord.</Paragraph>
-            <Button onClick={openControlPanel}>Open panel</Button>
-            <Button onClick={openPluginOnboarding}>Run setup</Button>
-            <Paragraph>
-                Made by bezumiya. Code and issues on <MaskedLink href="https://github.com/bezumiya/GoLiveBypass">GitHub</MaskedLink>.
-            </Paragraph>
+            <Paragraph><strong>Restart Discord to finish updating</strong></Paragraph>
+            <Paragraph>{pluginRestartDetail()}</Paragraph>
+            <Button onClick={reloadForPreparedPluginUpdate}>Restart Discord</Button>
         </section>
+    );
+}
+
+function AboutPlugin() {
+    return (
+        <>
+            <PluginRestartNotice />
+            <section>
+                <Paragraph>Turn the bypass on or off and check its status from the panel. You can also open it from the shield icon at the top of Discord.</Paragraph>
+                <Button onClick={openControlPanel}>Open panel</Button>
+                <Button onClick={openPluginOnboarding}>Run setup</Button>
+                <Paragraph>
+                    Made by bezumiya. Code and issues on <MaskedLink href="https://github.com/bezumiya/GoLiveBypass">GitHub</MaskedLink>.
+                </Paragraph>
+            </section>
+        </>
     );
 }
 
@@ -2131,6 +2245,11 @@ const settings = definePluginSettings({
         hidden: true,
         description: "Try the lowest-latency Proton servers first.",
         default: true
+    },
+    protonExcludeFreeMexico: {
+        type: OptionType.BOOLEAN,
+        description: "Avoid free Mexico routes during automatic selection (Windows). Off by default since WireSock 3.8.2 fixed file uploads on them; turn on if those routes cause issues.",
+        default: false
     }
 });
 
@@ -2285,10 +2404,10 @@ function useVpnPanelController(): ControlPanelController {
         if (busy) return;
         setBusy(true);
         try {
-            const result = await operation() as { success?: boolean; error?: string; message?: string };
+            const result = await operation() as { success?: boolean; error?: string; message?: string; warning?: string };
             if (!mountedRef.current) return;
             if (result.success === false) throw new Error(result.error || result.message || "The VPN operation was refused.");
-            if (successMessage) showToast(successMessage, "success");
+            if (successMessage) showToast(result.warning ? `${successMessage} ${result.warning}` : successMessage, "success");
             await refresh();
         } catch (error) {
             if (mountedRef.current) showToast(`GoLiveBypass: ${error instanceof Error ? error.message : String(error)}`, "failure");
