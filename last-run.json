@@ -1,4 +1,6 @@
 {
-    "ranAt": "2026-12-15T01:49:59.782Z",
-    "outcome": "nothing-new"
+    "ranAt": "2026-12-15T03:48:36.022Z",
+    "outcome": "published",
+    "commit": "1917827700a9874bab68c58f8525b13e007f4944",
+    "summary": "Equicord moved on 1.15.22.1 from 19ca8f72 to d936b4a8. Upstream fixed message loading in BetterBackreading so deferred channel opens replay through Discord's MessageManager instead of calling a minified local function directly.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) or any Equicord modules imported by the bundle changed upstream.\n\nKept local:\n- None: BetterBackreading's patch targets message history loading, which does not overlap with any of the bundle's patches on voice controls, calls, voice channels, toasts, video guard, or audio.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed (`tests/testGoLive.mjs` updated so its Windows mock sets `process.arch` to `x64` alongside `process.platform`, allowing the `optimizeProton` test to run on arm64 hosts without changing any assertion)."
 }
