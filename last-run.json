@@ -1,6 +1,4 @@
 {
-    "ranAt": "2026-12-14T17:14:18.549Z",
-    "outcome": "published",
-    "commit": "ea8c6bf44fb9008f017142dd37a4b0f8bb0a9066",
-    "summary": "Equicord moved on 1.15.22.1 from 96c4bc84 to 19ca8f72. Upstream reduced memory and CPU usage in Webpack module loading and store resolution, fixed lag when typing and opening menus caused by Discord's CSS, and updated built-in plugins including RelationshipNotifier (new role removal notifications), BetterSettings (preloading fix), Declutter, Decor, TypingTweaks, ShikiCodeblocks, ServerInfo, WhoReacted, and ProfileSets.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) changed upstream. The changed core modules (@utils/constants, @webpack, and @webpack/common) are compatible with the bundle as-is (internal optimizations to patching and store resolution, a new Devs entry, a new loadUserSettingsModal helper, and a return-value change to extractAndLoadChunks that the bundle does not call).\n\nKept local:\n- None: none of the changed upstream plugins (including FixDiscordCss, ShowHiddenChannels, RelationshipNotifier, BetterSettings, and Declutter) overlap with the bundle's patches on voice controls, calls, voice channels, toasts, or audio.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
+    "ranAt": "2026-12-15T01:49:59.782Z",
+    "outcome": "nothing-new"
 }
