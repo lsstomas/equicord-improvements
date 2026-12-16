@@ -1,6 +1,4 @@
 {
-    "ranAt": "2026-12-16T02:48:58.698Z",
-    "outcome": "published",
-    "commit": "358b681729f52bcda4397e449e1e5d1711fa8166",
-    "summary": "Equicord moved on 1.15.22.1 from d936b4a8 to 7b12be62. Upstream fixed a sidebar offset bug in BetterFolders, fixed the GIF picker context menu patch in EquicordHelper, regenerated the Flux event types list, and updated NixOS CI workflows.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) changed upstream, and the updated FluxEvents definitions in discord-types do not remove any event used by the bundle.\n\nKept local:\n- None: the upstream changes in BetterFolders (folder sidebar offset) and EquicordHelper (GIF picker context menu) do not overlap with any of the bundle's patches.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
+    "ranAt": "2026-12-16T06:01:48.092Z",
+    "outcome": "nothing-new"
 }
