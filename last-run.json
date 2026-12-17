@@ -1,6 +1,4 @@
 {
-    "ranAt": "2026-12-16T21:25:32.805Z",
-    "outcome": "published",
-    "commit": "4128d9082aaccf825d668c7ce9186080db7597ef",
-    "summary": "Equicord moved from 1.15.22.1 (7b12be62) to 1.15.22.4 (3237f6c6). Upstream added the FolderNotificationSettings plugin for changing notification settings on server folders in bulk, fixed a client crash in TypingTweaks when \"am I typing\" is enabled, added a contributor entry to EquicordDevs, and adjusted the Firefox publish workflow.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) changed upstream, and the only changed Equicord module imported by the bundle (`@utils/constants`) only added a new `EquicordDevs` entry.\n\nKept local:\n- None: TypingTweaks' typing indicator patch and FolderNotificationSettings' server folder context menu do not overlap with any of the bundle's patches or context menus.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
+    "ranAt": "2026-12-17T06:02:48.046Z",
+    "outcome": "nothing-new"
 }
