@@ -1,6 +1,6 @@
 {
-    "ranAt": "2026-12-18T01:30:37.135Z",
+    "ranAt": "2026-12-18T02:15:01.452Z",
     "outcome": "published",
-    "commit": "cc6cfa77ffd3ce4085ca997f0999b81ae960e2fb",
-    "summary": "Equicord moved from 1.15.22.4 (3237f6c6) to 1.15.22.5 (8623fbfe). Upstream updated FileUpload to hide its APNG-to-GIF option and skip loading the ffmpeg converter in browser extensions, where Chrome rejects ffmpeg.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) or any Equicord modules imported by the bundle changed upstream.\n\nKept local:\n- None: FileUpload's settings and upload changes only gate APNG-to-GIF conversion in browser extensions and do not overlap with any of the bundle's plugins or patches.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
+    "commit": "3d80b25c189d6e6de9a1a4015969fcdf1b8fd06f",
+    "summary": "Equicord moved on 1.15.22.5 from 8623fbfe to 5e7e680d. Upstream fixed ad blocking in YouTube embeds by loading the filter before the player initializes and stripping prefetched ads, fixed opening channels when clicking UserVoiceShow's voice indicator, fixed custom badges in the badge directory, and removed a nonexistent plugin entry from the support helper.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) changed upstream, and the only changed module imported by the bundle (@webpack/common's ChannelRouter.transitionToChannel) is not used by the bundle and only broadens its Discord module finder.\n\nKept local:\n- None: upstream's changes to BetterYouTubeEmbeds, Badges, SupportHelper, and Electron extension loading do not overlap with any of the bundle's plugins or patches.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
 }
