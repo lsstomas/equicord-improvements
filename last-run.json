@@ -1,4 +1,6 @@
 {
-    "ranAt": "2026-12-17T06:02:48.046Z",
-    "outcome": "nothing-new"
+    "ranAt": "2026-12-18T01:30:37.135Z",
+    "outcome": "published",
+    "commit": "cc6cfa77ffd3ce4085ca997f0999b81ae960e2fb",
+    "summary": "Equicord moved from 1.15.22.4 (3237f6c6) to 1.15.22.5 (8623fbfe). Upstream updated FileUpload to hide its APNG-to-GIF option and skip loading the ffmpeg converter in browser extensions, where Chrome rejects ffmpeg.\n\nPorted:\n- None needed: none of the bundle's three replaced Equicord paths (voiceChannelLog, toastNotifications, _api/audioPlayer.ts) or any Equicord modules imported by the bundle changed upstream.\n\nKept local:\n- None: FileUpload's settings and upload changes only gate APNG-to-GIF conversion in browser extensions and do not overlap with any of the bundle's plugins or patches.\n\nWindows: no change runs on Windows.\nChecks: type check, every suite, build, privacy and pins passed."
 }
